@@ -62,7 +62,7 @@ document.addEventListener("DOMContentLoaded", function () {
   document.getElementById("cancelDelete").onclick = () =>
     deleteModal.classList.add("hidden");
 
-  // LOGOUT MODAL (FIXED)
+  // LOGOUT MODAL
   const logoutBtn = document.getElementById("logoutBtn");
   const logoutModal = document.getElementById("logoutModal");
   const cancelLogout = document.getElementById("cancelLogout");

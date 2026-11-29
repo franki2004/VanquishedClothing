@@ -5,6 +5,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.core.cache import cache
 from django.template.loader import render_to_string
 from django.conf import settings
+import os
 from .tokens import account_activation_token
 
 
@@ -47,3 +48,13 @@ RESEND_COOLDOWN_SECONDS = 60
 def can_send_activation(user):
     """True if no activation email was sent to this user in the last minute."""
     return cache.add(f"activation_cooldown:{user.pk}", True, RESEND_COOLDOWN_SECONDS)
+
+
+def client_ip(request):
+    """Real visitor IP for rate limiting (used by RATELIMIT_IP_META_KEY)."""
+
+    if os.getenv("RENDER"):
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+        if forwarded:
+            return forwarded.split(",")[-1].strip()
+    return request.META.get("REMOTE_ADDR", "")

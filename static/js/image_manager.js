@@ -102,7 +102,6 @@
         onEnd: syncFromDom,
       });
   
-      // Remove
       preview.addEventListener("click", (e) => {
         const btn = e.target.closest(".remove-btn");
         if (!btn) return;
@@ -118,13 +117,11 @@
         render();
       });
   
-      // Pick files
       input.addEventListener("change", () => {
         addFiles(input.files);
         input.value = "";
       });
   
-      // Drop files on the drop zone
       ["dragenter", "dragover"].forEach((evt) =>
         dropzone.addEventListener(evt, (e) => {
           e.preventDefault();

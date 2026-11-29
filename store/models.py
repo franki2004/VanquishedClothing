@@ -57,7 +57,6 @@ class Product(models.Model):
             exclude_ids = [p.id for p in manual] + [self.id]
             tag_ids = list(self.tags.values_list('id', flat=True))
 
-            # If no tags and no category, can't auto-fill
             if not tag_ids and not self.category:
                 return manual
 
@@ -77,7 +76,6 @@ class Product(models.Model):
             else:
                 queryset = queryset.annotate(shared_tags=Value(0))
 
-            # Annotate category match (boolean: 1 if matches, 0 if not)
             queryset = queryset.annotate(
                 category_match=Case(
                     When(category=self.category, then=Value(1)),

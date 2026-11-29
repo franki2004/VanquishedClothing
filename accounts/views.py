@@ -18,6 +18,7 @@ from django.urls import reverse
 import logging
 from django.db.models import Count, Q
 from django.views.decorators.http import require_http_methods
+from django_ratelimit.decorators import ratelimit
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -30,6 +31,12 @@ ORDER_FILTERS = [
     ("returns", "Returns"),
 ]
 
+def ratelimited(request, exception):
+    """Shown when a visitor hits a rate limit (RATELIMIT_VIEW in settings.py)."""
+    return render(request, "429.html", status=429)
+
+
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def register_view(request):
     if request.method == "POST":
         email = request.POST.get("email", "").strip().lower()
@@ -77,6 +84,7 @@ def register_view(request):
 
     return render(request, "accounts/register.html", {"form": form})
 
+@ratelimit(key="ip", rate="5/h", method="POST", block=True)
 def resend_activation_view(request):
     if request.method != "POST":
         return redirect("login")
@@ -114,6 +122,9 @@ def activation_sent_view(request):
     })
 
 
+@ratelimit(key="ip", rate="10/m", method="POST", block=True)
+@ratelimit(key=lambda group, request: request.POST.get("email", "").strip().lower(),
+           rate="5/10m", method="POST", block=True)
 def login_view(request):
     show_resend_activation = False
 
@@ -268,6 +279,7 @@ def account_dashboard(request):
 
 @login_required
 @require_POST
+@ratelimit(key="user", rate="10/h", block=True)
 def add_review(request, product_id):
     product = get_object_or_404(Product, id=product_id)
     redirect_url = f"{reverse('product', args=[product.id])}#reviews"
@@ -295,6 +307,7 @@ def add_review(request, product_id):
 
 @login_required
 @require_POST
+@ratelimit(key="user", rate="20/h", block=True)
 def edit_review(request, review_id):
     review = get_object_or_404(Review, id=review_id)
 

@@ -101,11 +101,9 @@ class Address(models.Model):
         verbose_name_plural = "addresses"
 
     def save(self, *args, **kwargs):
-        # max 5 addresses
         if not self.pk and self.user.addresses.count() >= 5:
             raise ValueError("Max 5 addresses allowed")
 
-        # auto default if first
         if self.user.addresses.count() == 0:
             self.is_default = True
 

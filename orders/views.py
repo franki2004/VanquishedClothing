@@ -24,6 +24,7 @@ from .emails import send_order_email, send_return_email
 from .promo import PromoError, check_code, cart_pricing, find_code, price_items
 from store.models import PromoCode
 import logging
+from django_ratelimit.decorators import ratelimit
 import json
 from types import SimpleNamespace
 
@@ -89,6 +90,7 @@ def cart_view(request):
 
 
 @require_POST
+@ratelimit(key="user_or_ip", rate="10/m", block=True)
 def apply_promo(request):
     cart = get_or_create_cart(request)
     items = list(cart.items.select_related("variant__product__category"))
@@ -130,6 +132,7 @@ def remove_promo(request):
 
 
 @require_POST
+@ratelimit(key="user_or_ip", rate="60/m", block=True)
 def update_cart_item(request, item_id):
     cart = get_or_create_cart(request)
 
@@ -156,8 +159,9 @@ def update_cart_item(request, item_id):
 
 
 # ---------------------------
-# CHECKOUT ------------ 
+# CHECKOUT
 # ---------------------------
+@ratelimit(key="user_or_ip", rate="10/m", method="POST", block=True)
 def checkout(request):
     cart = get_or_create_cart(request)
     items = cart.items.select_related("variant__product__category")
@@ -641,6 +645,7 @@ def checkout_success_page(request):
 # ---------------------------
 @login_required
 @require_POST
+@ratelimit(key="user", rate="10/h", block=True)
 def request_return(request, order_id):
     order = get_object_or_404(Order, id=order_id, user=request.user)
     back = f"{reverse('account_dashboard')}#orders"
@@ -887,4 +892,4 @@ def admin_order_detail(request, order_id):
     return render(request, "orders/admin_order_detail.html", {
         "order": order,
         "items": order.items.all(),
-    })
+    })

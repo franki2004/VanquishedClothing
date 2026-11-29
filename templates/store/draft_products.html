@@ -40,7 +40,6 @@
           <tbody class="divide-y divide-gray-200">
             {% for product in drafts %}
               <tr class="hover:bg-gray-50 transition-colors">
-                <!-- Checkbox -->
                 <td class="p-4">
                   <input type="checkbox"
                          name="selected_products"
@@ -48,16 +47,12 @@
                          aria-label="Select {{ product.name }}"
                          class="row-check accent-black cursor-pointer w-4 h-4">
                 </td>
-                <!-- Product -->
                 <td class="p-4">
                   <span class="font-medium text-gray-900">{{ product.name }}</span>
                   <span class="block text-xs text-gray-500 mt-1">SKU: {{ product.sku }}</span>
                 </td>
-                <!-- Category -->
                 <td class="p-4 text-gray-700">{{ product.category.name|default:"—" }}</td>
-                <!-- Price -->
                 <td class="p-4 whitespace-nowrap font-medium">{{ product.price }} €</td>
-                <!-- Discount -->
                 <td class="p-4 whitespace-nowrap">
                   {% if product.discount_percent %}
                     <span class="font-medium">{{ product.discount_percent }}%</span>
@@ -65,16 +60,13 @@
                     <span class="text-gray-400">—</span>
                   {% endif %}
                 </td>
-                <!-- Created -->
                 <td class="p-4 text-gray-500 whitespace-nowrap">{{ product.created_at|date:"Y-m-d" }}</td>
-                <!-- Edit -->
                 <td class="p-4">
                   <a href="{% url 'edit_product' product.id %}"
                      class="font-medium text-gray-900 underline underline-offset-4 decoration-gray-300 hover:decoration-black transition cursor-pointer">
                     Edit
                   </a>
                 </td>
-                <!-- Preview -->
                 <td class="p-4">
                   <a href="{% url 'product' product.id %}"
                      target="_blank"

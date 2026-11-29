@@ -138,28 +138,20 @@
           {% for order in orders %}
             <tr class="hover:bg-gray-50 transition-colors cursor-pointer"
                 onclick="window.location='{% url 'admin_order_detail' order.id %}'">
-              <!-- Order number -->
               <td class="p-4 whitespace-nowrap">
                 <span class="font-semibold text-gray-900">#{{ order.id }}</span>
               </td>
-              <!-- Date -->
               <td class="p-4 text-gray-500 whitespace-nowrap">{{ order.created_at|date:"d M Y, H:i" }}</td>
-              <!-- Customer -->
               <td class="p-4">
                 <span class="font-medium text-gray-900">{{ order.full_name }}</span>
                 <span class="block text-xs text-gray-500 mt-1">{{ order.email|default:order.phone }}</span>
               </td>
-              <!-- Items -->
               <td class="p-4 text-center text-gray-700">{{ order.item_count|default:0 }}</td>
-              <!-- Payment -->
               <td class="p-4 text-gray-700 whitespace-nowrap">{{ order.get_payment_method_display }}</td>
-              <!-- Total -->
               <td class="p-4 text-right font-semibold text-gray-900 whitespace-nowrap">€{{ order.total }}</td>
-              <!-- Status -->
               <td class="p-4 whitespace-nowrap">
                 {% include "orders/_order_status_badge.html" with status=order.status label=order.get_status_display %}
               </td>
-              <!-- Returns -->
               <td class="p-4 whitespace-nowrap">
                 {% if order.has_pending_return %}
                   <span class="inline-block px-2 py-1 text-xs font-medium bg-orange-50 border border-orange-200 text-orange-800">
@@ -173,7 +165,6 @@
                   <span class="text-gray-300">—</span>
                 {% endif %}
               </td>
-              <!-- View -->
               <td class="p-4 text-right">
                 <a href="{% url 'admin_order_detail' order.id %}"
                    class="font-medium text-gray-900 underline underline-offset-4 decoration-gray-300 hover:decoration-black transition cursor-pointer"

@@ -11,9 +11,6 @@ from .models import (
 )
 
 
-# ---------------------------
-# CATEGORY
-# ---------------------------
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "slug")
@@ -21,35 +18,23 @@ class CategoryAdmin(admin.ModelAdmin):
     search_fields = ("name",)
 
 
-# ---------------------------
-# TAG
-# ---------------------------
 @admin.register(Tag)
 class TagAdmin(admin.ModelAdmin):
     list_display = ("id", "name")
     search_fields = ("name",)
 
 
-# ---------------------------
-# PRODUCT IMAGE INLINE
-# ---------------------------
 class ProductImageInline(admin.TabularInline):
     model = ProductImage
     extra = 1
 
 
-# ---------------------------
-# PRODUCT VARIANT INLINE
-# ---------------------------
 class ProductVariantInline(admin.TabularInline):
     model = ProductVariant
     extra = 1
     fields = ("size", "stock")
 
 
-# ---------------------------
-# PRODUCT
-# ---------------------------
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     list_display = (
@@ -98,9 +83,6 @@ class ProductAdmin(admin.ModelAdmin):
         return format_html('<span class="vq-status {}">{}</span>', obj.status, obj.get_status_display())
 
 
-# ---------------------------
-# PRODUCT VARIANT
-# ---------------------------
 @admin.register(ProductVariant)
 class ProductVariantAdmin(admin.ModelAdmin):
     list_display = (
@@ -128,9 +110,6 @@ class ProductVariantAdmin(admin.ModelAdmin):
     available_quantity_display.short_description = "Available"
 
 
-# ---------------------------
-# PRODUCT IMAGE
-# ---------------------------
 @admin.register(ProductImage)
 class ProductImageAdmin(admin.ModelAdmin):
     list_display = (
@@ -143,9 +122,6 @@ class ProductImageAdmin(admin.ModelAdmin):
     ordering = ("product", "order")
 
 
-# ---------------------------
-# RESERVATIONS
-# ---------------------------
 @admin.register(ProductVariantReservation)
 class ProductVariantReservationAdmin(admin.ModelAdmin):
     list_display = (

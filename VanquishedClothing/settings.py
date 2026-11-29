@@ -3,7 +3,6 @@ from dotenv import load_dotenv
 from pathlib import Path
 import dj_database_url
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
@@ -41,7 +40,6 @@ CLOUDINARY_STORAGE = {
 
 
 
-# Application definition
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -77,6 +75,7 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     "django.contrib.messages.middleware.MessageMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    "django_ratelimit.middleware.RatelimitMiddleware",  # shows RATELIMIT_VIEW (429 page)
 ]
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
@@ -147,8 +146,6 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = 'accounts.CustomUser'
 
-# Internationalization
-# https://docs.djangoproject.com/en/6.0/topics/i18n/
 
 LANGUAGE_CODE = 'en-us'
 
@@ -157,4 +154,38 @@ TIME_ZONE = 'Europe/Sofia'
 USE_I18N = True
 
 USE_TZ = True
+
+
+# ---------------------------
+# RATE LIMITING (django-ratelimit)
+# ---------------------------
+# Counters live in the cache. Set REDIS_URL (e.g. a Render Key Value instance)
+# so every Gunicorn worker shares the same counters. Without it we fall back to
+# an in-memory cache, which is fine for local `runserver` (one process).
+REDIS_URL = os.getenv("REDIS_URL")
+
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+        }
+    }
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "vanquished-local",
+        }
+    }
+
+RATELIMIT_USE_CACHE = "default"
+RATELIMIT_VIEW = "accounts.views.ratelimited"
+RATELIMIT_IP_META_KEY = "accounts.utils.client_ip"
+
+# django-ratelimit only "officially" knows the django-redis package; Django's
+# built-in RedisCache works the same (W001). LocMemCache is only used locally (E003).
+SILENCED_SYSTEM_CHECKS = ["django_ratelimit.W001"]
+if not REDIS_URL:
+    SILENCED_SYSTEM_CHECKS.append("django_ratelimit.E003")
 

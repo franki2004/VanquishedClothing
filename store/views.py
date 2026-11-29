@@ -24,6 +24,7 @@ from django.db.models import Prefetch
 from urllib.parse import urlencode
 from django.utils import timezone
 import json
+from django_ratelimit.decorators import ratelimit
 from django.urls import reverse
 from django.contrib import messages
 from django.views.decorators.http import require_GET
@@ -342,6 +343,7 @@ def search_products(query):
     )
 
 @require_GET
+@ratelimit(key="ip", rate="60/m", block=True)
 def search_suggestions(request):
     q = " ".join(request.GET.get("q", "").split())[:100]
 
@@ -418,6 +420,7 @@ def search(request):
         }
     )
 
+@ratelimit(key="user_or_ip", rate="30/m", method="POST", block=True)  # add to cart
 def product_detail(request, id):
     if is_moderator(request.user):
         product = get_object_or_404(Product, id=id)
@@ -724,7 +727,6 @@ def edit_product(request, id):
 
         return redirect("draft_products")
 
-    # GET
     selected_tag_ids = list(product.tags.values_list("id", flat=True))
     selected_related_ids = list(product.related_products.values_list("id", flat=True))
     selected_related_products = list(product.related_products.values("id", "name"))
@@ -750,7 +752,6 @@ def product_discount_manage(request):
     category_id = request.GET.get("category", "")
     querystring = f"?{request.GET.urlencode()}" if request.GET else ""
 
-    # Build the base queryset (search + filter)
     qs = Product.objects.select_related("category").prefetch_related("tags")
 
     if query:

@@ -272,7 +272,8 @@ class StyledPasswordResetForm(PasswordResetForm):
         uid = context["uid"]
         token = context["token"]
 
-        # SAFE FIX: use site domain from context (NOT request)
+        # Build the link from the site domain in the context, not the request's
+        # Host header, which an attacker could fake to send a poisoned reset link.
         domain = context.get("domain", "127.0.0.1:8000")
         protocol = context.get("protocol", "http")
 
