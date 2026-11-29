@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils.html import format_html
 from .models import (
     Category,
     Tag,
@@ -53,7 +54,7 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = (
         "id",
         "name",
-        "status",
+        "status_badge",
         "price",
         "discount_percent",
         "final_price_display",
@@ -84,9 +85,16 @@ class ProductAdmin(admin.ModelAdmin):
 
     inlines = [ProductVariantInline, ProductImageInline]
 
+    list_display_links = ("id", "name")
+    list_per_page = 25
+
     def final_price_display(self, obj):
         return obj.final_price
     final_price_display.short_description = "Final Price"
+
+    @admin.display(description="Status", ordering="status")
+    def status_badge(self, obj):
+        return format_html('<span class="vq-status {}">{}</span>', obj.status, obj.get_status_display())
 
 
 # ---------------------------
@@ -104,8 +112,11 @@ class ProductVariantAdmin(admin.ModelAdmin):
 
     list_filter = (
         "size",
+        "product__status",
         "product__category",
     )
+    list_editable = ("stock",)
+    list_per_page = 50
 
     search_fields = (
         "product__name",
@@ -163,4 +174,4 @@ class ProductVariantReservationAdmin(admin.ModelAdmin):
 
     def is_expired(self, obj):
         return obj.is_expired()
-    is_expired.boolean = True
+    is_expired.boolean = True

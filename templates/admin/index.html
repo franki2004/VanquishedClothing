@@ -1,0 +1,187 @@
+{% extends "admin/base_site.html" %}
+{% load log admin_dashboard %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .dashboard #content { width: auto; }
+    .vq-dash { max-width: 1280px; }
+    .vq-dash-head { margin-bottom: 28px; }
+    .vq-dash-head h1 { margin-bottom: 4px !important; }
+    .vq-dash-head p { color: #6b7280; margin: 0; font-size: 14px; }
+
+    .vq-section-title {
+      font-size: 11px !important;
+      font-weight: 600 !important;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: #111827 !important;
+      margin: 0 0 12px !important;
+    }
+
+    .vq-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 36px; }
+    a.vq-stat:link, a.vq-stat:visited {
+      display: block;
+      border: 1px solid #e5e7eb;
+      padding: 20px;
+      color: #111827;
+      text-decoration: none;
+      transition: border-color .15s, background .15s;
+    }
+    a.vq-stat:hover { border-color: #000; background: #f9fafb; text-decoration: none; }
+    .vq-stat-label { font-size: 12px; color: #6b7280; }
+    .vq-stat-value { font-size: 32px; font-weight: 700; letter-spacing: -.02em; color: #000; margin-top: 6px; line-height: 1.1; }
+    .vq-stat-hint { font-size: 12px; color: #9ca3af; margin-top: 6px; }
+    .vq-stat.is-alert .vq-stat-value { color: #c2410c; }
+    .vq-stat.is-alert { border-left: 3px solid #f97316; }
+
+    .vq-tools { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 40px; }
+    a.vq-tool:link, a.vq-tool:visited {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      padding: 16px;
+      background: #000;
+      color: #fff;
+      text-decoration: none;
+      transition: background .15s;
+    }
+    a.vq-tool:hover { background: #374151; text-decoration: none; }
+    .vq-tool-name { font-size: 13px; font-weight: 600; letter-spacing: .04em; }
+    .vq-tool-desc { font-size: 12px; color: #d1d5db; }
+
+    .vq-lower { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start; }
+    .vq-apps { columns: 2; column-gap: 16px; }
+    .vq-apps .module { margin: 0 0 16px; break-inside: avoid; }
+    .vq-apps .module td { text-align: right; white-space: nowrap; width: 1%; }
+
+    #recent-actions-module { margin: 0; }
+    #recent-actions-module h3 { font-size: 12px; color: #6b7280; font-weight: 500; padding: 12px 16px 0; margin: 0; }
+    #recent-actions-module p { padding: 12px 16px 16px; margin: 0; color: #9ca3af; }
+    ul.actionlist { padding: 8px 16px 16px; margin: 0; }
+    ul.actionlist li {
+      list-style: none;
+      padding: 10px 0 10px 14px;
+      margin: 0;
+      border-bottom: 1px solid #f3f4f6;
+      background: none !important;
+      position: relative;
+    }
+    ul.actionlist li:last-child { border-bottom: 0; }
+    ul.actionlist li::before { content: ""; position: absolute; left: 0; top: 16px; width: 6px; height: 6px; background: #9ca3af; }
+    ul.actionlist li.addlink::before { background: #16a34a; }
+    ul.actionlist li.deletelink::before { background: #dc2626; }
+    ul.actionlist li a { font-weight: 500; color: #111827; }
+
+    @media (max-width: 1100px) {
+      .vq-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .vq-lower { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 767px) {
+      .vq-stats { grid-template-columns: 1fr; }
+      .vq-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .vq-apps { columns: 1; }
+      .vq-stat-value { font-size: 26px; }
+    }
+  </style>
+{% endblock %}
+
+{% block coltype %}colM{% endblock %}
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block content_title %}{% endblock %}
+
+{% block content %}
+  <div class="vq-dash">
+    <div class="vq-dash-head">
+      <h1>Hello, {% firstof user.first_name user.get_username %}</h1>
+      <p>Here's what needs your attention in the shop today.</p>
+    </div>
+
+    {% if is_moderator %}
+      {% dashboard_stats as stats %}
+      <h2 class="vq-section-title">Needs attention</h2>
+      <div class="vq-stats">
+        <a href="{% url 'admin_orders' %}?status=pending"
+           class="vq-stat{% if stats.pending_orders %} is-alert{% endif %}">
+          <div class="vq-stat-label">Pending orders</div>
+          <div class="vq-stat-value">{{ stats.pending_orders }}</div>
+          <div class="vq-stat-hint">Waiting to be accepted</div>
+        </a>
+        <a href="{% url 'admin_orders' %}?status=returns"
+           class="vq-stat{% if stats.pending_returns %} is-alert{% endif %}">
+          <div class="vq-stat-label">Returns to review</div>
+          <div class="vq-stat-value">{{ stats.pending_returns }}</div>
+          <div class="vq-stat-hint">Requested by customers</div>
+        </a>
+        <a href="{% url 'draft_products' %}" class="vq-stat">
+          <div class="vq-stat-label">Draft products</div>
+          <div class="vq-stat-value">{{ stats.drafts }}</div>
+          <div class="vq-stat-hint">Not visible in the shop yet</div>
+        </a>
+      </div>
+
+      <h2 class="vq-section-title">Shop tools</h2>
+      <div class="vq-tools">
+        <a href="{% url 'admin_orders' %}" class="vq-tool">
+          <span class="vq-tool-name">Orders</span>
+          <span class="vq-tool-desc">Accept, deliver, returns</span>
+        </a>
+        <a href="{% url 'add_product' %}" class="vq-tool">
+          <span class="vq-tool-name">Add product</span>
+          <span class="vq-tool-desc">New item with photos</span>
+        </a>
+        <a href="{% url 'draft_products' %}" class="vq-tool">
+          <span class="vq-tool-name">Products</span>
+          <span class="vq-tool-desc">Active, drafts, archive</span>
+        </a>
+        <a href="{% url 'product_discount_manage' %}" class="vq-tool">
+          <span class="vq-tool-name">Discounts</span>
+          <span class="vq-tool-desc">Sales and promotions</span>
+        </a>
+        {% if is_admin %}
+          <a href="{% url 'activity_log' %}" class="vq-tool">
+            <span class="vq-tool-name">Activity log</span>
+            <span class="vq-tool-desc">What moderators changed</span>
+          </a>
+        {% endif %}
+      </div>
+    {% endif %}
+
+    <div class="vq-lower">
+      <div>
+        <h2 class="vq-section-title">Database</h2>
+        <div class="vq-apps app-list">
+          {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+        </div>
+      </div>
+      <div>
+        <h2 class="vq-section-title">Recent actions</h2>
+        <div class="module" id="recent-actions-module">
+          <h3>Your latest changes in this admin</h3>
+          {% get_admin_log 8 as admin_log for_user user %}
+          {% if not admin_log %}
+            <p>Nothing yet.</p>
+          {% else %}
+            <ul class="actionlist">
+              {% for entry in admin_log %}
+                <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+                  {% if entry.is_deletion or not entry.get_admin_url %}
+                    {{ entry.object_repr }}
+                  {% else %}
+                    <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                  {% endif %}
+                  <br>
+                  <span class="mini quiet">{% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% endif %} · {{ entry.action_time|timesince }} ago</span>
+                </li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
+
+{% block sidebar %}{% endblock %}

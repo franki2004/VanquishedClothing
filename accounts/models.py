@@ -69,6 +69,9 @@ class CustomUser(AbstractBaseUser, PermissionsMixin):
 
     objects = CustomUserManager()
 
+    class Meta:
+        verbose_name = "user"
+
     def __str__(self):
         return self.email
 
@@ -93,6 +96,9 @@ class Address(models.Model):
 
     is_default = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name_plural = "addresses"
 
     def save(self, *args, **kwargs):
         # max 5 addresses

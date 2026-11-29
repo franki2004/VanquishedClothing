@@ -55,6 +55,9 @@ class Order(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
+    def __str__(self):
+        return f"Order #{self.id} - {self.full_name}"
+
     RETURN_WINDOW_DAYS = 14
 
     @property
@@ -112,6 +115,9 @@ class OrderItem(models.Model):
     class Meta:
         unique_together = ("order", "variant")
 
+    def __str__(self):
+        return f"{self.quantity} x {self.variant}"
+
     @property
     def total_price(self):
         return self.quantity * self.price_snapshot
@@ -149,4 +155,4 @@ class CartItem(models.Model):
 
     @property
     def total_price(self):
-        return self.variant.product.final_price * self.quantity
+        return self.variant.product.final_price * self.quantity
