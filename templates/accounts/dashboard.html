@@ -240,7 +240,7 @@
                        class="font-medium text-gray-900 hover:underline underline-offset-4 cursor-pointer">{{ item.variant.product.name }}</a>
                     <p class="text-sm text-gray-500">Size {{ item.variant.size }} · Qty {{ item.quantity }}</p>
                     {% if item.quantity > 1 %}
-                      <p class="text-xs text-gray-400">€{{ item.price_snapshot }} each</p>
+                      <p class="text-xs text-gray-400">€{{ item.price_snapshot }} each{% if item.promo_discount %} · <span class="text-green-700">{{ order.promo_code_text }} −{{ order.promo_percent }}%</span>{% endif %}</p>
                     {% endif %}
                     {% if item.return_requested %}
                       <span class="inline-block mt-1 px-2 py-0.5 text-xs {% if item.return_status == 'approved' %}bg-green-100 text-green-800 {% elif item.return_status == 'rejected' %}bg-red-100 text-red-800 {% else %}bg-orange-100 text-orange-800{% endif %}">
@@ -328,6 +328,9 @@
             </div>
             <div class="border-t border-gray-200 pt-4 space-y-1">
               <div class="flex justify-between text-gray-600"><span>Subtotal</span><span>€{{ order.subtotal }}</span></div>
+              {% if order.promo_discount %}
+                <div class="flex justify-between text-green-700"><span>Promo ({{ order.promo_code_text }} −{{ order.promo_percent }}%)</span><span>−€{{ order.promo_discount }}</span></div>
+              {% endif %}
               <div class="flex justify-between text-gray-600">
                 <span>Delivery</span>
                 <span>{% if order.delivery_fee == 0 %}Free{% else %}€{{ order.delivery_fee }}{% endif %}</span>

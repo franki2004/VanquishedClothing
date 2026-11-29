@@ -101,7 +101,15 @@
                       </a>
                       <p class="text-xs text-gray-500 mt-1">SKU: {{ product.sku }}</p>
                       <p class="text-sm text-gray-600 mt-2">Size: {{ item.variant.size }}</p>
-                      <p class="text-sm text-gray-600 mt-1">€{{ item.price_snapshot }} × {{ item.quantity }}</p>
+                      <p class="text-sm text-gray-600 mt-1">
+                        €{{ item.price_snapshot }} × {{ item.quantity }}
+                        {% if item.promo_discount %}
+                          <span class="text-xs text-gray-400">(was €{{ item.price_before_promo }})</span>
+                        {% endif %}
+                      </p>
+                      {% if item.promo_discount %}
+                        <span class="inline-block mt-2 text-[11px] font-medium uppercase tracking-wide text-green-700 bg-green-50 border border-green-200 px-2 py-0.5">{{ order.promo_code_text }} −{{ order.promo_percent }}%</span>
+                      {% endif %}
                       <p class="text-xs text-gray-400 mt-2">
                         Stock: {{ item.variant.stock }}
                         <span class="mx-1">·</span>
@@ -171,6 +179,12 @@
                 <span>Subtotal</span>
                 <span class="whitespace-nowrap">€{{ order.subtotal }}</span>
               </div>
+              {% if order.promo_discount %}
+                <div class="flex justify-between gap-4 text-green-700">
+                  <span>Promo ({{ order.promo_code_text }} −{{ order.promo_percent }}%)</span>
+                  <span class="whitespace-nowrap">−€{{ order.promo_discount }}</span>
+                </div>
+              {% endif %}
               <div class="flex justify-between gap-4 text-gray-600">
                 <span>Delivery</span>
                 <span class="whitespace-nowrap">€{{ order.delivery_fee }}</span>

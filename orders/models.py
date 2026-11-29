@@ -52,6 +52,17 @@ class Order(models.Model):
     stripe_session_id = models.CharField(max_length=255, unique=True, null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
 
+    promo_code = models.ForeignKey(
+        "store.PromoCode",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="orders",
+    )
+    promo_code_text = models.CharField(max_length=30, blank=True)
+    promo_percent = models.PositiveSmallIntegerField(default=0)
+    promo_discount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
     class Meta:
         ordering = ["-created_at"]
 
@@ -97,6 +108,7 @@ class OrderItem(models.Model):
 
     quantity = models.PositiveIntegerField()
     price_snapshot = models.DecimalField(max_digits=8, decimal_places=2)
+    promo_discount = models.DecimalField(max_digits=8, decimal_places=2, default=0)
 
     return_requested = models.BooleanField(default=False)
     return_reason = models.TextField(blank=True)
@@ -122,6 +134,10 @@ class OrderItem(models.Model):
     def total_price(self):
         return self.quantity * self.price_snapshot
 
+    @property
+    def price_before_promo(self):
+        return self.price_snapshot + self.promo_discount
+
 
 class Cart(models.Model):
     user = models.ForeignKey(
@@ -132,6 +148,13 @@ class Cart(models.Model):
     )
     session_key = models.CharField(max_length=40, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    promo_code = models.ForeignKey(
+        "store.PromoCode",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="carts",
+    )
 
     @property
     def total_price(self):

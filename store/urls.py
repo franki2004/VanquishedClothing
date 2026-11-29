@@ -17,5 +17,6 @@ urlpatterns = [
     path("product/<int:id>/edit/", views.edit_product, name="edit_product"),
     path("product/search/", views.related_products_search, name="related_products_search"),
     path("product/manage-discounts/", views.product_discount_manage, name="product_discount_manage"),
+    path("product/manage-discounts/promo-codes/", views.promo_codes, name="promo_codes"),
     path("tags/create/", views.create_tag, name="create_tag"),
-]
+]

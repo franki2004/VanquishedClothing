@@ -68,6 +68,9 @@
                 <td style="padding:16px 36px 0 36px;font-family:Arial,Helvetica,sans-serif;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="font-size:14px;color:#4b5563;">
                     <tr><td style="padding:3px 0;">Subtotal</td><td align="right">€{{ order.subtotal }}</td></tr>
+                    {% if order.promo_discount %}
+                    <tr><td style="padding:3px 0;color:#15803d;">Promo ({{ order.promo_code_text }} −{{ order.promo_percent }}%)</td><td align="right" style="color:#15803d;">−€{{ order.promo_discount }}</td></tr>
+                    {% endif %}
                     <tr><td style="padding:3px 0;">Delivery</td><td align="right">€{{ order.delivery_fee }}</td></tr>
                     {% if order.cod_fee and order.cod_fee != 0 %}
                     <tr><td style="padding:3px 0;">Cash on delivery fee</td><td align="right">€{{ order.cod_fee }}</td></tr>
@@ -97,4 +100,4 @@
         </tr>
       </table>
     </body>
-    </html>
+    </html>

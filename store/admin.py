@@ -7,6 +7,7 @@ from .models import (
     ProductVariant,
     ProductImage,
     ProductVariantReservation,
+    PromoCode,
 )
 
 
@@ -174,4 +175,13 @@ class ProductVariantReservationAdmin(admin.ModelAdmin):
 
     def is_expired(self, obj):
         return obj.is_expired()
-    is_expired.boolean = True
+    is_expired.boolean = True
+
+
+@admin.register(PromoCode)
+class PromoCodeAdmin(admin.ModelAdmin):
+    list_display = ("code", "percent", "starts_at", "expires_at", "usage_limit", "is_active")
+    list_filter = ("is_active", "exclude_sale_items", "categories")
+    search_fields = ("code",)
+    filter_horizontal = ("categories",)
+

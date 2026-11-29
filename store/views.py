@@ -27,7 +27,8 @@ import json
 from django.urls import reverse
 from django.contrib import messages
 from django.views.decorators.http import require_GET
-from .forms import DiscountForm
+from .forms import DiscountForm, PromoCodeForm
+from .models import PromoCode
 
 SIZES = ["XS", "S", "M", "L", "XL", "2XL"]
 def active_discount_q():
@@ -826,4 +827,80 @@ def create_tag(request):
         tag = Tag.objects.create(name=name)
         created = True
 
-    return JsonResponse({"id": tag.id, "name": tag.name, "created": created})
+    return JsonResponse({"id": tag.id, "name": tag.name, "created": created})
+
+
+PROMO_TABS = [
+    ("all", "All"),
+    ("active", "Active"),
+    ("scheduled", "Scheduled"),
+    ("paused", "Paused"),
+    ("expired", "Expired"),
+    ("used_up", "Used up"),
+]
+
+
+@moderator_required
+def promo_codes(request):
+    base_url = reverse("promo_codes")
+    editing = None
+    edit_id = request.GET.get("edit") or request.POST.get("promo_id")
+    if edit_id and str(edit_id).isdigit():
+        editing = PromoCode.objects.filter(id=int(edit_id)).first()
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+
+        if action == "toggle" and editing:
+            editing.is_active = not editing.is_active
+            editing.save(update_fields=["is_active"])
+            messages.success(request, f"{editing.code} is now {'active' if editing.is_active else 'paused'}.")
+            return redirect(base_url)
+
+        if action == "delete" and editing:
+            code = editing.code
+            editing.delete()
+            messages.success(request, f"{code} was deleted. Past orders keep the code and discount they used.")
+            return redirect(base_url)
+
+        form = PromoCodeForm(request.POST, instance=editing)
+        if form.is_valid():
+            promo = form.save()
+            messages.success(request, f"{promo.code} was {'updated' if editing else 'created'}.")
+            return redirect(base_url)
+        messages.error(request, "Please fix the errors in the form.")
+    else:
+        form = PromoCodeForm(instance=editing) if editing else PromoCodeForm(
+            initial={"starts_at": timezone.localtime().replace(second=0, microsecond=0), "once_per_customer": True, "is_active": True}
+        )
+
+    query = request.GET.get("q", "").strip()
+    status_filter = request.GET.get("status", "all")
+    if status_filter not in dict(PROMO_TABS):
+        status_filter = "all"
+
+    codes = list(
+        PromoCode.objects.prefetch_related("categories")
+        .annotate(uses=Count("orders", filter=~Q(orders__status="denied")))
+        .order_by("-created_at")
+    )
+    if query:
+        codes = [p for p in codes if query.upper() in p.code]
+
+    counts = {key: 0 for key, _ in PROMO_TABS}
+    counts["all"] = len(codes)
+    for p in codes:
+        counts[p.status] += 1
+    if status_filter != "all":
+        codes = [p for p in codes if p.status == status_filter]
+
+    return render(request, "store/promo_codes.html", {
+        "codes": codes,
+        "form": form,
+        "editing": editing,
+        "query": query,
+        "status_filter": status_filter,
+        "tabs": [{"key": k, "label": l, "count": counts[k]} for k, l in PROMO_TABS],
+        "max_percent": PromoCode.MAX_PERCENT,
+    })
+

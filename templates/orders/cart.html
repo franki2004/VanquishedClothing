@@ -8,6 +8,16 @@
         <span class="text-sm text-gray-500">{{ cart_count }} item{{ cart_count|pluralize }}</span>
       {% endif %}
     </div>
+    {% if messages %}
+      <div class="mb-6 space-y-2">
+        {% for message in messages %}
+          <div role="alert"
+               class="px-4 py-3 text-sm border {% if message.tags == 'error' %}border-red-200 bg-red-50 text-red-700{% elif message.tags == 'warning' %}border-yellow-200 bg-yellow-50 text-yellow-800{% else %}border-green-200 bg-green-50 text-green-700{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
     {% if not items %}
       <!-- EMPTY STATE -->
       <div class="text-center py-24 space-y-5">
@@ -23,8 +33,8 @@
         <!-- LEFT: ITEMS -->
         <div class="lg:col-span-2">
           <ul class="divide-y divide-gray-200 border-y border-gray-200">
-            {% for item in items %}
-              {% with product=item.variant.product available=item.variant.available_quantity %}
+            {% for line in lines %}
+              {% with item=line.item product=line.item.variant.product available=line.item.variant.available_quantity %}
                 <li class="flex gap-4 sm:gap-6 py-6">
                   <!-- IMAGE -->
                   <a href="{% url 'product' product.id %}" class="shrink-0">
@@ -46,15 +56,30 @@
                            class="font-medium hover:underline underline-offset-2 block truncate">{{ product.name }}</a>
                         <p class="text-xs uppercase tracking-wide text-gray-500">Size: {{ item.variant.size }}</p>
                         <div class="flex items-center gap-2 text-sm pt-1">
-                          {% if product.is_discount_active %}
+                          {% if line.promo_applied %}
+                            <span class="line-through text-gray-400">€{{ line.unit_price|floatformat:2 }}</span>
+                            <span class="text-red-500 font-medium">€{{ line.final_unit_price|floatformat:2 }}</span>
+                          {% elif product.is_discount_active %}
                             <span class="line-through text-gray-400">€{{ product.price }}</span>
                             <span class="text-red-500 font-medium">€{{ product.final_price|floatformat:2 }}</span>
                           {% else %}
                             <span class="text-gray-600">€{{ product.price }}</span>
                           {% endif %}
                         </div>
+                        {% if line.promo_applied %}
+                          <span class="inline-block mt-1 text-[11px] font-medium uppercase tracking-wide text-green-700 bg-green-50 border border-green-200 px-2 py-0.5">
+                            {{ promo.code }} −{{ promo.percent }}%
+                          </span>
+                        {% elif promo %}
+                          <span class="inline-block mt-1 text-[11px] text-gray-400">Promo code doesn't apply</span>
+                        {% endif %}
                       </div>
-                      <p class="font-semibold whitespace-nowrap">€{{ item.total_price|floatformat:2 }}</p>
+                      <div class="text-right">
+                        {% if line.promo_applied %}
+                          <p class="text-xs line-through text-gray-400 whitespace-nowrap">€{{ line.total_before_promo|floatformat:2 }}</p>
+                        {% endif %}
+                        <p class="font-semibold whitespace-nowrap">€{{ line.total|floatformat:2 }}</p>
+                      </div>
                     </div>
                     <div class="flex items-center justify-between">
                       <!-- QUANTITY -->
@@ -136,11 +161,55 @@
               </p>
             {% endif %}
             <hr class="border-gray-200">
+            <!-- PROMO CODE -->
+            {% if promo %}
+              <div class="border border-green-200 bg-green-50 px-3 py-3 space-y-2">
+                <div class="flex items-center justify-between gap-3">
+                  <p class="text-sm">
+                    <span class="font-semibold tracking-wide">{{ promo.code }}</span>
+                    <span class="text-green-700">−{{ promo.percent }}%</span>
+                  </p>
+                  <form method="post" action="{% url 'remove_promo' %}">
+                    {% csrf_token %}
+                    <button type="submit"
+                            class="text-xs text-gray-600 hover:text-red-600 underline underline-offset-2 cursor-pointer">
+                      Remove
+                    </button>
+                  </form>
+                </div>
+                <p class="text-xs text-gray-600">
+                  Applied to:
+                  {% for line in pricing.applied_lines %}{{ line.item.variant.product.name }} ({{ line.item.variant.size }}){% if not forloop.last %}, {% endif %}{% endfor %}
+                </p>
+              </div>
+            {% else %}
+              <form method="post" action="{% url 'apply_promo' %}" class="space-y-2">
+                {% csrf_token %}
+                <label for="promo-code" class="block text-xs font-medium uppercase tracking-wide text-gray-600">Promo code</label>
+                <div class="flex">
+                  <input id="promo-code"
+                         type="text"
+                         name="code"
+                         autocomplete="off"
+                         placeholder="Enter code"
+                         class="flex-1 min-w-0 border border-gray-300 border-r-0 px-3 py-2.5 text-sm uppercase placeholder:normal-case focus:outline-none focus:border-black">
+                  <button type="submit"
+                          class="bg-black text-white px-5 text-sm hover:opacity-90 transition cursor-pointer">Apply</button>
+                </div>
+              </form>
+            {% endif %}
+            <hr class="border-gray-200">
             <div class="space-y-2 text-sm">
               <div class="flex justify-between">
                 <span class="text-gray-600">Subtotal</span>
                 <span>€{{ subtotal|floatformat:2 }}</span>
               </div>
+              {% if promo %}
+                <div class="flex justify-between text-green-700">
+                  <span>Promo ({{ promo.code }})</span>
+                  <span>−€{{ promo_discount|floatformat:2 }}</span>
+                </div>
+              {% endif %}
               <div class="flex justify-between">
                 <span class="text-gray-600">Delivery</span>
                 <span>{% if delivery_fee == 0 %}Free{% else %}€{{ delivery_fee|floatformat:2 }}{% endif %}</span>

@@ -6,10 +6,11 @@
     <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-8">
       <div>
         <h1 class="text-2xl font-bold tracking-tight">Manage Discounts</h1>
-        <p class="text-sm text-gray-500 mt-1">Apply, schedule, or remove discounts from your products.</p>
+        <p class="text-sm text-gray-500 mt-1">Apply, schedule, or remove discounts from your products, and manage promo codes.</p>
       </div>
       <p class="text-sm text-gray-500">{{ page_obj.paginator.count }} products</p>
     </div>
+    {% include "store/_discount_tabs.html" with active="products" %}
     <!-- Messages -->
     {% if messages %}
       <div class="mb-6 space-y-2">
@@ -113,9 +114,9 @@
                   {% endfor %}
                 </td>
                 <td class="p-4 whitespace-nowrap">
-                  <span class="font-medium">${{ product.price }}</span>
+                  <span class="font-medium">€{{ product.price }}</span>
                   {% if product.discount_percent %}
-                    <span class="block text-xs text-red-600 mt-1">→ ${{ product.final_price }}</span>
+                    <span class="block text-xs text-red-600 mt-1">→ €{{ product.final_price }}</span>
                   {% endif %}
                 </td>
                 <td class="p-4 whitespace-nowrap">

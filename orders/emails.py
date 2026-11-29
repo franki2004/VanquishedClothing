@@ -35,8 +35,10 @@ def send_order_email(order):
         lines += [
             "",
             f"Subtotal: €{order.subtotal}",
-            f"Delivery: €{order.delivery_fee}",
         ]
+        if order.promo_discount:
+            lines.append(f"Promo ({order.promo_code_text} -{order.promo_percent}%): -€{order.promo_discount}")
+        lines.append(f"Delivery: €{order.delivery_fee}")
         if order.cod_fee:
             lines.append(f"Cash on delivery fee: €{order.cod_fee}")
         lines.append(f"Total: €{order.total}")
@@ -94,4 +96,4 @@ def send_return_email(order, items, status):
         )
         msg.send()
     except Exception:
-        logger.exception("Failed to send return email for order %s", order.id)
+        logger.exception("Failed to send return email for order %s", order.id)

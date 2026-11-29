@@ -1,0 +1,271 @@
+{% extends "store/base.html" %}
+{% load static %}
+{% block title %}Promo codes{% endblock %}
+{% block content %}
+  <div class="max-w-7xl mx-auto px-4 pt-28 pb-16">
+    <!-- Page header -->
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-8">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">Manage Discounts</h1>
+        <p class="text-sm text-gray-500 mt-1">Apply, schedule, or remove discounts from your products, and manage promo codes.</p>
+      </div>
+      <p class="text-sm text-gray-500">{{ tabs.0.count }} promo code{{ tabs.0.count|pluralize }}</p>
+    </div>
+    {% include "store/_discount_tabs.html" with active="promo" %}
+    <!-- Messages -->
+    {% if messages %}
+      <div class="mb-6 space-y-2">
+        {% for message in messages %}
+          <div role="alert"
+               class="px-4 py-3 border text-sm {% if message.tags == 'error' %} bg-red-50 border-red-200 text-red-700 {% elif message.tags == 'warning' %} bg-yellow-50 border-yellow-200 text-yellow-800 {% else %} bg-green-50 border-green-200 text-green-700 {% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+      <!-- LEFT: list -->
+      <div class="lg:col-span-2 min-w-0">
+        <!-- Status tabs -->
+        <div class="flex gap-2 overflow-x-auto pb-2 mb-4">
+          {% for tab in tabs %}
+            <a href="?status={{ tab.key }}{% if query %}&q={{ query|urlencode }}{% endif %}"
+               class="flex items-center gap-2 px-4 py-2.5 border text-sm whitespace-nowrap transition-colors {% if status_filter == tab.key %} bg-black text-white border-black {% else %} bg-white text-gray-700 border-gray-300 hover:bg-gray-100 {% endif %}">
+              <span>{{ tab.label }}</span>
+              <span class="text-xs {% if status_filter == tab.key %}text-white/70{% else %}text-gray-400{% endif %}">{{ tab.count }}</span>
+            </a>
+          {% endfor %}
+        </div>
+        <!-- Search -->
+        <form method="get" class="flex gap-2 mb-4">
+          <input type="hidden" name="status" value="{{ status_filter }}">
+          <label for="promo-search" class="sr-only">Search codes</label>
+          <input id="promo-search"
+                 type="text"
+                 name="q"
+                 value="{{ query }}"
+                 placeholder="Search code"
+                 autocomplete="off"
+                 class="flex-1 min-w-0 border border-gray-300 px-3 py-2.5 text-sm focus:outline-none focus:border-black focus:ring-1 focus:ring-black">
+          <button type="submit"
+                  class="bg-black text-white px-5 py-2.5 text-sm font-medium hover:bg-gray-800 transition cursor-pointer">
+            Search
+          </button>
+          {% if query %}
+            <a href="?status={{ status_filter }}"
+               class="border border-gray-300 px-4 py-2.5 text-sm hover:bg-gray-100 transition">Clear</a>
+          {% endif %}
+        </form>
+        <!-- Table -->
+        <div class="border border-gray-200 overflow-x-auto">
+          <table class="min-w-[720px] w-full text-sm">
+            <thead class="bg-gray-100 text-left">
+              <tr>
+                <th scope="col" class="p-4 font-semibold">Code</th>
+                <th scope="col" class="p-4 font-semibold">Discount</th>
+                <th scope="col" class="p-4 font-semibold">Valid</th>
+                <th scope="col" class="p-4 font-semibold">Uses</th>
+                <th scope="col" class="p-4 font-semibold">Status</th>
+                <th scope="col" class="p-4 font-semibold text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+              {% for promo in codes %}
+                <tr class="align-top {% if editing and editing.id == promo.id %}bg-gray-50{% else %}hover:bg-gray-50{% endif %}">
+                  <td class="p-4">
+                    <span class="font-semibold tracking-wide text-gray-900">{{ promo.code }}</span>
+                    <span class="block text-xs text-gray-500 mt-1">{{ promo.scope_description }}</span>
+                    {% if promo.min_order_amount %}
+                      <span class="block text-xs text-gray-400 mt-0.5">Min. order €{{ promo.min_order_amount }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="p-4 font-medium whitespace-nowrap">{{ promo.percent }}%</td>
+                  <td class="p-4 text-gray-600 whitespace-nowrap">
+                    {{ promo.starts_at|date:"d M Y" }}
+                    <span class="block text-xs text-gray-400 mt-1">until {{ promo.expires_at|date:"d M Y, H:i" }}</span>
+                  </td>
+                  <td class="p-4 whitespace-nowrap">
+                    <span class="font-medium">{{ promo.uses }}</span>
+                    <span class="text-gray-400">/ {% if promo.usage_limit %}{{ promo.usage_limit }}{% else %}∞{% endif %}</span>
+                    {% if promo.once_per_customer %}
+                      <span class="block text-xs text-gray-400 mt-1">once per customer</span>
+                    {% endif %}
+                  </td>
+                  <td class="p-4 whitespace-nowrap">
+                    {% with st=promo.status %}
+                      {% if st == "active" %}
+                        <span class="inline-block border border-green-200 bg-green-50 text-green-700 px-2 py-1 text-xs font-medium">Active</span>
+                      {% elif st == "scheduled" %}
+                        <span class="inline-block border border-blue-200 bg-blue-50 text-blue-700 px-2 py-1 text-xs font-medium">Scheduled</span>
+                      {% elif st == "paused" %}
+                        <span class="inline-block border border-yellow-200 bg-yellow-50 text-yellow-800 px-2 py-1 text-xs font-medium">Paused</span>
+                      {% elif st == "used_up" %}
+                        <span class="inline-block border border-orange-200 bg-orange-50 text-orange-700 px-2 py-1 text-xs font-medium">Used up</span>
+                      {% else %}
+                        <span class="inline-block border border-gray-200 bg-gray-100 text-gray-500 px-2 py-1 text-xs font-medium">Expired</span>
+                      {% endif %}
+                    {% endwith %}
+                  </td>
+                  <td class="p-4">
+                    <div class="flex justify-end items-center gap-3 text-xs whitespace-nowrap">
+                      <a href="?edit={{ promo.id }}"
+                         class="font-medium text-gray-900 underline underline-offset-4 decoration-gray-300 hover:decoration-black">Edit</a>
+                      <form method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="promo_id" value="{{ promo.id }}">
+                        <button type="submit"
+                                name="action"
+                                value="toggle"
+                                class="text-gray-600 hover:text-black underline underline-offset-4 decoration-gray-300 cursor-pointer">
+                          {% if promo.is_active %}Pause{% else %}Activate{% endif %}
+                        </button>
+                      </form>
+                      <button type="button"
+                              class="js-delete-promo text-red-600 hover:text-red-800 underline underline-offset-4 decoration-red-200 cursor-pointer"
+                              data-id="{{ promo.id }}"
+                              data-code="{{ promo.code }}">
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              {% empty %}
+                <tr>
+                  <td colspan="6" class="p-12 text-center">
+                    <p class="font-medium text-gray-700">No promo codes found</p>
+                    <p class="text-sm text-gray-500 mt-1">Create one with the form on the right.</p>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <!-- RIGHT: create / edit form -->
+      <div class="lg:col-span-1 lg:sticky lg:top-28">
+        <form method="post" class="border border-gray-200 p-5 space-y-5" novalidate>
+          {% csrf_token %}
+          {% if editing %}<input type="hidden" name="promo_id" value="{{ editing.id }}">{% endif %}
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">
+              {% if editing %}Edit {{ editing.code }}{% else %}New promo code{% endif %}
+            </h2>
+            {% if editing %}
+              <a href="{% url 'promo_codes' %}" class="text-xs text-gray-500 hover:text-black underline underline-offset-2">Cancel</a>
+            {% endif %}
+          </div>
+          {% if form.non_field_errors %}
+            <div class="text-sm text-red-600">{{ form.non_field_errors }}</div>
+          {% endif %}
+          <!-- Code -->
+          <div>
+            <label for="{{ form.code.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Code</label>
+            <div class="flex gap-2">
+              {{ form.code }}
+              <button type="button"
+                      id="generate-code"
+                      class="shrink-0 border border-gray-300 px-3 text-xs font-medium uppercase tracking-wide hover:bg-gray-100 transition cursor-pointer">
+                Generate
+              </button>
+            </div>
+            {% for error in form.code.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+          </div>
+          <!-- Percent -->
+          <div>
+            <label for="{{ form.percent.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Discount (%)</label>
+            {{ form.percent }}
+            <p class="text-xs text-gray-400 mt-1">From 1 to {{ max_percent }}%.</p>
+            {% for error in form.percent.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+          </div>
+          <!-- Scope -->
+          <fieldset class="space-y-3">
+            <legend class="block text-sm font-medium text-gray-700 mb-2">Applies to</legend>
+            <div class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto border border-gray-200 p-3">
+              {% for cb in form.categories %}
+                <label class="flex items-center gap-2 text-sm cursor-pointer">
+                  {{ cb.tag }} {{ cb.choice_label }}
+                </label>
+              {% empty %}
+                <p class="text-xs text-gray-400">No categories yet.</p>
+              {% endfor %}
+            </div>
+            <p class="text-xs text-gray-400">{{ form.categories.help_text }}</p>
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              {{ form.exclude_sale_items }} {{ form.exclude_sale_items.label }}
+            </label>
+          </fieldset>
+          <!-- Dates -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3">
+            <div>
+              <label for="{{ form.starts_at.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Starts</label>
+              {{ form.starts_at }}
+              {% for error in form.starts_at.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+              <label for="{{ form.expires_at.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Expires</label>
+              {{ form.expires_at }}
+              {% for error in form.expires_at.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+            </div>
+          </div>
+          <!-- Limits -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="{{ form.usage_limit.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Total uses</label>
+              {{ form.usage_limit }}
+              {% for error in form.usage_limit.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+            </div>
+            <div>
+              <label for="{{ form.min_order_amount.id_for_label }}" class="block text-sm font-medium text-gray-700 mb-2">Min. order (€)</label>
+              {{ form.min_order_amount }}
+              {% for error in form.min_order_amount.errors %}<p class="text-xs text-red-600 mt-1">{{ error }}</p>{% endfor %}
+            </div>
+          </div>
+          <div class="space-y-3">
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              {{ form.once_per_customer }} Each customer can use it only once
+            </label>
+            <label class="flex items-center gap-2 text-sm cursor-pointer">
+              {{ form.is_active }} Active
+            </label>
+          </div>
+          <button type="submit"
+                  name="action"
+                  value="save"
+                  class="w-full bg-black text-white px-6 py-3 text-sm font-medium hover:bg-gray-800 transition cursor-pointer">
+            {% if editing %}Save changes{% else %}Create promo code{% endif %}
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+  <!-- DELETE MODAL -->
+  <div id="deletePromoModal"
+       class="hidden fixed inset-0 bg-black/50 items-center justify-center z-[60] px-4">
+    <div class="bg-white p-6 w-full max-w-sm"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="deletePromoTitle">
+      <h2 id="deletePromoTitle" class="text-lg font-semibold mb-2">
+        Delete <span id="deletePromoCode"></span>?
+      </h2>
+      <p class="text-sm text-gray-600 mb-6">
+        This can't be undone. Past orders keep the code and the discount they got.
+      </p>
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="delete">
+        <input type="hidden" name="promo_id" id="deletePromoId">
+        <div class="flex justify-end gap-3">
+          <button type="button"
+                  id="cancelDeletePromo"
+                  class="px-4 py-2 border text-sm cursor-pointer">Keep code</button>
+          <button type="submit"
+                  class="px-4 py-2 bg-red-600 text-white text-sm cursor-pointer">Delete</button>
+        </div>
+      </form>
+    </div>
+  </div>
+{% endblock %}
+{% block js %}
+  <script src="{% static 'js/promo_codes.js' %}"></script>
+{% endblock %}

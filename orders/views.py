@@ -21,6 +21,8 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q, Count, Sum, Exists, OuterRef
 from django.utils.dateparse import parse_date
 from .emails import send_order_email, send_return_email
+from .promo import PromoError, check_code, cart_pricing, find_code, price_items
+from store.models import PromoCode
 import logging
 import json
 from types import SimpleNamespace
@@ -30,7 +32,6 @@ logger = logging.getLogger(__name__)
 stripe.api_key = settings.STRIPE_SECRET_KEY
 
 RESERVATION_MINUTES = 10
-COD_PERCENT = Decimal("0.03")
 
 
 # ---------------------------
@@ -63,22 +64,69 @@ def _owner_q(user, session_key):
 # ---------------------------
 def cart_view(request):
     cart = get_or_create_cart(request)
-    items = cart.items.select_related("variant__product")
+    items = list(cart.items.select_related("variant__product__category"))
+    user = request.user if request.user.is_authenticated else None
 
-    subtotal = sum((item.total_price for item in items), Decimal("0.00"))
-    delivery_fee = Decimal("5.00") if 0 < subtotal < 100 else Decimal("0.00")
-    total = subtotal + delivery_fee
+    pricing, promo_error = cart_pricing(cart, items, user=user)
+    if promo_error:
+        messages.warning(request, promo_error)
 
+    discounted = pricing.discounted_subtotal
     return render(request, "orders/cart.html", {
         "cart": cart,
         "items": items,
-        "subtotal": subtotal,
-        "delivery_fee": delivery_fee,
-        "total": total,
+        "lines": pricing.lines,
+        "pricing": pricing,
+        "promo": pricing.promo,
+        "subtotal": pricing.subtotal,
+        "promo_discount": pricing.promo_discount,
+        "delivery_fee": pricing.delivery_fee,
+        "total": pricing.total,
         "free_delivery_threshold": 100,
-        "remaining_for_free_delivery": max(0, 100 - subtotal),
-        "free_delivery_progress": min(100, int(subtotal)),
+        "remaining_for_free_delivery": max(0, 100 - discounted),
+        "free_delivery_progress": min(100, int(discounted)),
     })
+
+
+@require_POST
+def apply_promo(request):
+    cart = get_or_create_cart(request)
+    items = list(cart.items.select_related("variant__product__category"))
+    user = request.user if request.user.is_authenticated else None
+    text = request.POST.get("code", "").strip()
+
+    if not items:
+        return redirect("cart")
+
+    promo = find_code(text)
+    if not promo:
+        messages.error(request, f"The code “{text}” doesn't exist." if text else "Please enter a promo code.")
+        return redirect("cart")
+
+    try:
+        pricing = check_code(promo, items, user=user)
+    except PromoError as exc:
+        messages.error(request, str(exc))
+        return redirect("cart")
+
+    cart.promo_code = promo
+    cart.save(update_fields=["promo_code"])
+    messages.success(
+        request,
+        f"Code {promo.code} applied to {pricing.eligible_count} item{'s' if pricing.eligible_count != 1 else ''}: "
+        f"you save €{pricing.promo_discount:.2f}.",
+    )
+    return redirect("cart")
+
+
+@require_POST
+def remove_promo(request):
+    cart = get_or_create_cart(request)
+    if cart.promo_code_id:
+        cart.promo_code = None
+        cart.save(update_fields=["promo_code"])
+        messages.success(request, "Promo code removed.")
+    return redirect("cart")
 
 
 @require_POST
@@ -112,16 +160,19 @@ def update_cart_item(request, item_id):
 # ---------------------------
 def checkout(request):
     cart = get_or_create_cart(request)
-    items = cart.items.select_related("variant__product")
+    items = cart.items.select_related("variant__product__category")
 
     if not items.exists():
         return redirect("cart")
 
-    subtotal = sum((item.total_price for item in items), Decimal("0.00"))
-    delivery_fee = Decimal("5.00") if 0 < subtotal < 100 else Decimal("0.00")
-    total = subtotal + delivery_fee
-
     user = request.user if request.user.is_authenticated else None
+
+    pricing, promo_error = cart_pricing(cart, list(items), user=user)
+    if promo_error:
+        messages.warning(request, promo_error)
+    subtotal = pricing.subtotal
+    delivery_fee = pricing.delivery_fee
+    total = pricing.total
 
     if not request.session.session_key:
         request.session.create()
@@ -145,6 +196,10 @@ def checkout(request):
     def render_checkout(customer_form, address_form=None, chosen=None):
         return render(request, "orders/checkout.html", {
             "items": items,
+            "lines": pricing.lines,
+            "promo": pricing.promo,
+            "promo_discount": pricing.promo_discount,
+            "discounted_subtotal": pricing.discounted_subtotal,
             "subtotal": subtotal,
             "delivery_fee": delivery_fee,
             "total": total,
@@ -228,10 +283,23 @@ def checkout(request):
         email = customer_form.cleaned_data["email"]
         full_name = f"{first_name} {last_name}"
 
-        cod_fee = Decimal("0.00")
-        if payment_method == "cod":
-            cod_fee = (subtotal * COD_PERCENT).quantize(Decimal("0.01"))
-        total_with_fees = (subtotal + delivery_fee + cod_fee).quantize(Decimal("0.01"))
+        # the code may have expired / been used up since the bag page
+        if cart.promo_code_id:
+            pricing, promo_error = cart_pricing(cart, list(items), user=user, email=email)
+            if promo_error:
+                messages.error(request, promo_error + " Please check your new total.")
+                return redirect("checkout")
+        promo = pricing.promo
+        delivery_fee = pricing.delivery_fee
+
+        cod_fee = pricing.cod_fee() if payment_method == "cod" else Decimal("0.00")
+        total_with_fees = (pricing.discounted_subtotal + delivery_fee + cod_fee).quantize(Decimal("0.01"))
+        promo_fields = {
+            "promo_code": promo,
+            "promo_code_text": promo.code if promo else "",
+            "promo_percent": promo.percent if promo else 0,
+            "promo_discount": pricing.promo_discount,
+        }
 
 
 
@@ -261,11 +329,14 @@ def checkout(request):
                 {
                     "price_data": {
                         "currency": "eur",
-                        "product_data": {"name": f"{item.variant.product.name} - {item.variant.size}"},
-                        "unit_amount": int(item.variant.product.final_price * 100),
+                        "product_data": {
+                            "name": f"{line.item.variant.product.name} - {line.item.variant.size}"
+                            + (f" ({promo.code} -{promo.percent}%)" if line.promo_applied else ""),
+                        },
+                        "unit_amount": int(line.final_unit_price * 100),
                     },
-                    "quantity": item.quantity,
-                } for item in items
+                    "quantity": line.item.quantity,
+                } for line in pricing.lines
             ]
 
             if delivery_fee > 0:
@@ -291,6 +362,8 @@ def checkout(request):
                 "street": addr_info.address_line,
                 "country": addr_info.country,
                 "delivery_fee": str(delivery_fee),
+                "promo_code_id": str(promo.id) if promo else "",
+                "promo_code": promo.code if promo else "",
             }
 
             try:
@@ -327,6 +400,16 @@ def checkout(request):
                 if item.variant.available_quantity() < item.quantity:
                     return redirect("cart")
 
+            if promo:
+                # lock the code so two orders can't both take the last use
+                promo = PromoCode.objects.select_for_update().get(pk=promo.pk)
+                try:
+                    check_code(promo, locked_items, user=user, email=email)
+                except PromoError as exc:
+                    cart.promo_code = None
+                    cart.save(update_fields=["promo_code"])
+                    messages.error(request, f"Promo code {promo.code} was removed: {exc} Please check your new total.")
+                    return redirect("checkout")
 
             order = Order.objects.create(
                 user=user,
@@ -337,23 +420,27 @@ def checkout(request):
                 postal_code=addr_info.postal_code,
                 street=addr_info.address_line,
                 country=addr_info.country,
-                subtotal=subtotal,
+                subtotal=pricing.subtotal,
                 delivery_fee=delivery_fee,
                 cod_fee=cod_fee,
                 total=total_with_fees,
                 payment_method="cod",
                 status="pending",
+                **promo_fields,
             )
 
-            for item in locked_items:
+            for line in pricing.lines:
                 OrderItem.objects.create(
                     order=order,
-                    variant=item.variant,
-                    quantity=item.quantity,
-                    price_snapshot=item.variant.product.final_price,
+                    variant=line.item.variant,
+                    quantity=line.item.quantity,
+                    price_snapshot=line.final_unit_price,
+                    promo_discount=line.promo_discount,
                 )
 
             cart.items.all().delete()
+            cart.promo_code = None
+            cart.save(update_fields=["promo_code"])
             transaction.on_commit(lambda: send_order_email(order))
 
         request.session["last_order_id"] = order.id
@@ -405,7 +492,14 @@ def _fulfil_card_order(session):
                          session_id, cart.id)
             return
 
-        subtotal = sum((i.total_price for i in items), Decimal("0.00"))
+        # already checked when the payment started - don't re-check, the customer paid this price
+        promo_id = str(metadata.get("promo_code_id") or "")
+        promo = PromoCode.objects.filter(id=int(promo_id)).first() if promo_id.isdigit() else None
+        if promo_id and not promo:
+            logger.error("Stripe session %s used promo code %s which no longer exists",
+                         session_id, metadata.get("promo_code"))
+        pricing = price_items(items, promo)
+        promo = pricing.promo
 
         # The customer already paid. If real stock is short, don't touch stock;
         # create the order as "pending" so an admin can review/refund it.
@@ -436,25 +530,32 @@ def _fulfil_card_order(session):
             city=metadata.get("city", ""),
             postal_code=metadata.get("postal_code", ""),
             country=metadata.get("country", ""),
-            subtotal=subtotal,
+            subtotal=pricing.subtotal,
             delivery_fee=delivery_fee,
             total=amount_total,
             payment_method="card",
             status=status,
             comment=comment,
             stripe_session_id=session_id,
+            promo_code=promo,
+            promo_code_text=promo.code if promo else (metadata.get("promo_code") or ""),
+            promo_percent=promo.percent if promo else 0,
+            promo_discount=pricing.promo_discount,
         )
 
-        for item in items:
+        for line in pricing.lines:
             OrderItem.objects.create(
                 order=order,
-                variant=item.variant,
-                quantity=item.quantity,
-                price_snapshot=item.variant.product.final_price,
+                variant=line.item.variant,
+                quantity=line.item.quantity,
+                price_snapshot=line.final_unit_price,
+                promo_discount=line.promo_discount,
             )
 
         ProductVariantReservation.objects.filter(_owner_q(user, session_key)).delete()
         cart.items.all().delete()
+        cart.promo_code = None
+        cart.save(update_fields=["promo_code"])
         transaction.on_commit(lambda: send_order_email(order))
 
 
@@ -786,4 +887,4 @@ def admin_order_detail(request, order_id):
     return render(request, "orders/admin_order_detail.html", {
         "order": order,
         "items": order.items.all(),
-    })
+    })

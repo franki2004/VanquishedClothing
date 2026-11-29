@@ -5,7 +5,7 @@ from django.utils.text import slugify
 from django.utils import timezone
 from django.conf import settings
 from django.db.models import Avg, Count, Case, When, Value, F, Q
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 import uuid
 
 class Category(models.Model):
@@ -242,4 +242,70 @@ class ProductImage(models.Model):
     
     def __str__(self):
         return f"{self.product.name} [{self.order}]"
-    
+
+
+class PromoCode(models.Model):
+    MAX_PERCENT = 75
+
+    code = models.CharField(max_length=30, unique=True)
+    percent = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(MAX_PERCENT)]
+    )
+    categories = models.ManyToManyField(Category, blank=True, related_name="promo_codes")
+    exclude_sale_items = models.BooleanField(default=False)
+    starts_at = models.DateTimeField(default=timezone.now)
+    expires_at = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+    usage_limit = models.PositiveIntegerField(null=True, blank=True)
+    once_per_customer = models.BooleanField(default=True)
+    min_order_amount = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.code
+
+    def save(self, *args, **kwargs):
+        self.code = self.code.strip().upper()
+        super().save(*args, **kwargs)
+
+    def times_used(self):
+        if hasattr(self, "uses"):
+            return self.uses
+        return self.orders.exclude(status="denied").count()
+
+    @property
+    def status(self):
+        now = timezone.now()
+        if not self.is_active:
+            return "paused"
+        if now < self.starts_at:
+            return "scheduled"
+        if now > self.expires_at:
+            return "expired"
+        if self.usage_limit is not None and self.times_used() >= self.usage_limit:
+            return "used_up"
+        return "active"
+
+    def category_ids(self):
+        if not hasattr(self, "_category_ids"):
+            self._category_ids = set(self.categories.values_list("id", flat=True))
+        return self._category_ids
+
+    def applies_to(self, product):
+        ids = self.category_ids()
+        if ids and product.category_id not in ids:
+            return False
+        if self.exclude_sale_items and product.is_discount_active:
+            return False
+        return True
+
+    def scope_description(self):
+        names = [c.name for c in self.categories.all()]
+        text = ", ".join(names) if names else "All products"
+        if self.exclude_sale_items:
+            text += " (not on sale)"
+        return text
+

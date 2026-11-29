@@ -9,6 +9,7 @@ TRACKED_MODELS = {
     "store.product",
     "store.productvariant",
     "store.productimage",
+    "store.promocode",
     "orders.order",
     "orders.orderitem",
     "accounts.review",
