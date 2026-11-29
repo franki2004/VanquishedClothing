@@ -1,7 +1,8 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from shipping.models import BOXNOW, ECONT
-from shipping.providers import ProviderError, econt_connection, ECONT_DEMO_URL, sync
+from shipping import econt
+from shipping.providers import ProviderError, sync
 
 
 class Command(BaseCommand):
@@ -14,7 +15,7 @@ class Command(BaseCommand):
         providers = [ECONT, BOXNOW] if options["provider"] == "all" else [options["provider"]]
         failed = []
         for provider in providers:
-            if provider == ECONT and econt_connection()[0] == ECONT_DEMO_URL:
+            if provider == ECONT and econt.connection()[2]:
                 self.stdout.write(self.style.WARNING(
                     "ECONT_USERNAME/ECONT_PASSWORD not set - using Econt's demo account."
                 ))

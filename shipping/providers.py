@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 
 import requests
 
+from . import econt
 from .models import BOXNOW, ECONT, PickupPoint
 
 TIMEOUT = 60
@@ -16,9 +17,6 @@ TIMEOUT = 60
 BOXNOW_LOCATIONS_URL = os.getenv(
     "BOXNOW_LOCATIONS_URL", "https://locationapi-production.boxnow.bg/v1/apms_bg-BG.json"
 )
-ECONT_LIVE_URL = "https://ee.econt.com/services"
-ECONT_DEMO_URL = "https://demo.econt.com/ee/services"
-ECONT_DEMO_LOGIN = ("iasp-dev", "1Asp-dev")
 
 
 class ProviderError(Exception):
@@ -60,15 +58,8 @@ def fetch_boxnow():
     return points
 
 
-def econt_connection():
-    username, password = os.getenv("ECONT_USERNAME"), os.getenv("ECONT_PASSWORD")
-    if username and password:
-        return os.getenv("ECONT_API_URL", ECONT_LIVE_URL), (username, password)
-    return ECONT_DEMO_URL, ECONT_DEMO_LOGIN
-
-
 def fetch_econt():
-    base_url, auth = econt_connection()
+    base_url, auth, _ = econt.connection()
     try:
         resp = requests.post(
             f"{base_url}/Nomenclatures/NomenclaturesService.getOffices.json",

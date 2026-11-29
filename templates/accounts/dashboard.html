@@ -320,6 +320,11 @@
               {% else %}
                 <p class="text-gray-600">{{ order.country }}</p>
               {% endif %}
+              {% if order.tracking_url %}
+                <p class="text-gray-600 mt-2">
+                  Tracking: <a href="{{ order.tracking_url }}" target="_blank" rel="noopener" class="text-black underline underline-offset-2">{{ order.shipment_number }}</a>
+                </p>
+              {% endif %}
             </div>
             <div>
               <p class="text-xs font-semibold uppercase tracking-wider text-gray-500 mb-2">Contact</p>

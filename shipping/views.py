@@ -11,7 +11,6 @@ MAX_RESULTS = 30
 @ratelimit(key="ip", rate="60/m", block=True)
 def search_points(request):
     provider = request.GET.get("provider", "")
-    # search_text holds both the Cyrillic and the Latin spelling, so "sofia" and "софия" both match
     words = request.GET.get("q", "").lower().split()[:6]
     if provider not in dict(PROVIDER_CHOICES) or not words:
         return JsonResponse({"results": []})

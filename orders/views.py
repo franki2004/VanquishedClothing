@@ -25,6 +25,7 @@ from .promo import PromoError, check_code, cart_pricing, find_code, price_items
 from store.models import PromoCode
 import logging
 from shipping.models import BOXNOW, DeliveryOption, PickupPoint
+from shipping.shipments import create_shipment
 from django_ratelimit.decorators import ratelimit
 import json
 from types import SimpleNamespace
@@ -620,6 +621,17 @@ def _fulfil_card_order(session):
         cart.promo_code = None
         cart.save(update_fields=["promo_code"])
         transaction.on_commit(lambda: send_order_email(order))
+        if status == "accepted":
+            transaction.on_commit(lambda: _create_shipment_quietly(order))
+
+
+def _create_shipment_quietly(order):
+    # Runs inside the Stripe webhook: never let a courier problem fail it.
+    # A failed shipment is saved on the order and retried by the hourly job.
+    try:
+        create_shipment(order)
+    except Exception:
+        logger.exception("Creating the shipment for order %s crashed", order.pk)
 
 
 @csrf_exempt
@@ -886,6 +898,16 @@ def admin_order_detail(request, order_id):
                 messages.success(request, "Order marked as delivered.")
             return redirect(detail_url)
 
+        # --- create the courier shipment again after an error ---
+        if action == "create_shipment":
+            error = create_shipment(order)
+            order.refresh_from_db()
+            if error:
+                messages.error(request, f"Econt shipment couldn't be created: {error}")
+            elif order.shipment_number:
+                messages.success(request, f"Econt shipment {order.shipment_number} created.")
+            return redirect(detail_url)
+
         # --- return decisions ---
         if action in ("approve_return", "reject_return"):
             item = get_object_or_404(
@@ -937,7 +959,19 @@ def admin_order_detail(request, order_id):
                 order.status = "accepted"
                 order.save(update_fields=["status"])
                 transaction.on_commit(lambda: send_order_email(order))
-            messages.success(request, "Order accepted.")
+
+            error = create_shipment(order)
+            order.refresh_from_db()
+            if error:
+                messages.warning(
+                    request,
+                    f"Order accepted, but the Econt shipment couldn't be created: {error} "
+                    "Fix the problem and press \"Create Econt shipment\".",
+                )
+            elif order.shipment_number:
+                messages.success(request, f"Order accepted. Econt shipment {order.shipment_number} created.")
+            else:
+                messages.success(request, "Order accepted.")
 
         elif action == "deny":
             order.status = "denied"

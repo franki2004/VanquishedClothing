@@ -46,6 +46,14 @@
             Decline
           </button>
         {% elif order.status == "accepted" %}
+          {% if order.shipment_label_url %}
+            <a href="{{ order.shipment_label_url }}"
+               target="_blank"
+               rel="noopener"
+               class="border border-black px-5 py-3 text-sm font-medium hover:bg-black hover:text-white transition cursor-pointer">
+              Print label
+            </a>
+          {% endif %}
           <form method="post">
             {% csrf_token %}
             <input type="hidden" name="action" value="complete">
@@ -243,6 +251,38 @@
               <div class="border-t border-gray-200 pt-3 mt-3">
                 <p class="text-xs text-gray-400 mb-1">Additional information</p>
                 <p class="text-gray-600">{{ order.additional_info }}</p>
+              </div>
+            {% endif %}
+            <!-- Econt shipment -->
+            {% if order.is_econt %}
+              <div class="border-t border-gray-200 pt-3 mt-3 space-y-2">
+                <p class="text-xs text-gray-400">Econt shipment</p>
+                {% if order.shipment_number %}
+                  <p class="font-mono text-black">{{ order.shipment_number }}</p>
+                  {% if order.shipment_status %}
+                    <p>{{ order.shipment_status }}{% if order.shipment_checked_at %} <span class="text-xs text-gray-400">· checked {{ order.shipment_checked_at|date:"d M, H:i" }}</span>{% endif %}</p>
+                  {% endif %}
+                  <div class="flex gap-4 text-sm">
+                    {% if order.shipment_label_url %}
+                      <a href="{{ order.shipment_label_url }}" target="_blank" rel="noopener" class="underline underline-offset-2 text-black">Print label</a>
+                    {% endif %}
+                    <a href="{{ order.tracking_url }}" target="_blank" rel="noopener" class="underline underline-offset-2 text-black">Track</a>
+                  </div>
+                {% elif order.status == "accepted" %}
+                  {% if order.shipment_error %}
+                    <p class="text-sm text-red-600">{{ order.shipment_error }}</p>
+                  {% endif %}
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_shipment">
+                    <button type="submit"
+                            class="border border-black px-4 py-2 text-sm hover:bg-black hover:text-white transition cursor-pointer">
+                      Create Econt shipment
+                    </button>
+                  </form>
+                {% else %}
+                  <p class="text-sm">Created when the order is accepted.</p>
+                {% endif %}
               </div>
             {% endif %}
           </div>

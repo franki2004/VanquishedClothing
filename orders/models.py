@@ -37,6 +37,13 @@ class Order(models.Model):
     # Econt office code or BOX NOW locker id
     pickup_point_id = models.CharField(max_length=50, blank=True)
 
+    # Filled in when the courier shipment (товарителница) is created
+    shipment_number = models.CharField(max_length=30, blank=True)
+    shipment_label_url = models.URLField(max_length=500, blank=True)
+    shipment_status = models.CharField(max_length=100, blank=True)
+    shipment_error = models.TextField(blank=True)
+    shipment_checked_at = models.DateTimeField(null=True, blank=True)
+
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     cod_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -84,6 +91,16 @@ class Order(models.Model):
     @property
     def delivery_label(self):
         return self.delivery_method_name or "Delivery to address"
+
+    @property
+    def is_econt(self):
+        return self.delivery_method in ("econt_office", "econt_address")
+
+    @property
+    def tracking_url(self):
+        from shipping.econt import tracking_url
+
+        return tracking_url(self.shipment_number) if self.shipment_number and self.is_econt else ""
 
     RETURN_WINDOW_DAYS = 14
 
@@ -194,4 +211,4 @@ class CartItem(models.Model):
 
     @property
     def total_price(self):
-        return self.variant.product.final_price * self.quantity
+        return self.variant.product.final_price * self.quantity

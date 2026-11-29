@@ -33,7 +33,9 @@ class OrderAdmin(admin.ModelAdmin):
     inlines = [OrderItemInline]
     fieldsets = (
         ("Customer", {"fields": ("user", "full_name", "email", "phone")}),
-        ("Delivery", {"fields": ("delivery_method", "delivery_method_name", "pickup_point_id")}),
+        ("Delivery", {"fields": ("delivery_method", "delivery_method_name", "pickup_point_id",
+                                 "shipment_number", "shipment_label_url", "shipment_status",
+                                 "shipment_error", "shipment_checked_at")}),
         ("Shipping address", {"fields": ("street", "city", "postal_code", "country", "additional_info")}),
         ("Payment", {"fields": ("payment_method", "subtotal", "delivery_fee", "cod_fee", "total", "stripe_session_id")}),
         ("Status", {"fields": ("status", "comment", "delivered_at", "created_at")}),
