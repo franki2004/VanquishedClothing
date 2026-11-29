@@ -1,6 +1,19 @@
 {% extends "store/base.html" %}
 {% load static %}
 {% block title %}Checkout{% endblock %}
+{% block extra_style %}
+  <style>
+    /* Browsers draw the search field's clear button in blue; use our own icon instead */
+    #pointSearch::-webkit-search-cancel-button {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      background: url("{% static 'icons/x.svg' %}") center / contain no-repeat;
+    }
+  </style>
+{% endblock %}
 {% block content %}
   <form method="post"
         id="checkoutForm"
@@ -105,103 +118,167 @@
           </div>
         </section>
         <!-- 2. DELIVERY -->
-        <section id="addressSection" class="space-y-5">
+        <section id="deliverySection" class="space-y-5">
           <h2 class="flex items-center gap-3 text-lg font-semibold">
             <span class="w-7 h-7 bg-black text-white text-sm flex items-center justify-center">2</span>
-            Delivery address
+            Delivery
           </h2>
-          {% if user.is_authenticated %}
-            <p id="addressError"
-               role="alert"
-               class="hidden text-sm text-red-600 border border-red-200 bg-red-50 px-4 py-3">
-              Please select or add a delivery address to continue.
-            </p>
-            <div class="grid sm:grid-cols-2 gap-4">
-              {% for addr in addresses %}
-                <div class="address-box cursor-pointer border p-5 relative transition hover:border-black {% if addr == selected_address %}ring-2 ring-black{% endif %}"
-                     data-id="{{ addr.id }}">
-                  {% if addr.is_default %}
-                    <span class="inline-block bg-black text-white text-[10px] uppercase tracking-wide px-2 py-0.5 mb-2">Default</span>
+          <!-- Delivery options -->
+          <div class="grid sm:grid-cols-2 gap-3">
+            {% for entry in delivery_options %}
+              {% with o=entry.option %}
+                <label class="delivery-option group border border-gray-300 p-4 cursor-pointer flex justify-between items-start gap-3 transition hover:border-black has-[:checked]:ring-2 has-[:checked]:ring-black has-[:checked]:border-black">
+                  <span class="flex items-start gap-3">
+                    <input type="radio"
+                           name="delivery_method"
+                           value="{{ o.code }}"
+                           class="sr-only"
+                           data-fee="{{ entry.fee|floatformat:'2u' }}"
+                           data-cod="{% if o.allows_cod %}true{% else %}false{% endif %}"
+                           data-panel="{% if o.is_address %}address{% else %}point{% endif %}"
+                           data-provider="{{ o.point_provider|default:'' }}"
+                           data-locker="{% if o.is_locker %}true{% else %}false{% endif %}"
+                           {% if o.code == selected_delivery %}checked{% endif %}>
+                    <span class="mt-0.5 w-5 h-5 border border-gray-400 rounded-full flex items-center justify-center shrink-0">
+                      <span class="w-2.5 h-2.5 bg-black rounded-full hidden group-has-[:checked]:block"></span>
+                    </span>
+                    <span>
+                      <span class="block font-medium">{{ o.name }}</span>
+                      {% if o.description %}<span class="block text-sm text-gray-500">{{ o.description }}</span>{% endif %}
+                    </span>
+                  </span>
+                  <span class="text-sm whitespace-nowrap">{% if entry.fee == 0 %}Free{% else %}€{{ entry.fee|floatformat:2 }}{% endif %}</span>
+                </label>
+              {% endwith %}
+            {% endfor %}
+          </div>
+          <!-- Address panel (Econt to address) -->
+          <div id="panel-address" data-panel="address" class="delivery-panel space-y-4">
+            <h3 class="text-sm font-semibold uppercase tracking-wide text-gray-600">Delivery address</h3>
+              {% if user.is_authenticated %}
+                <p id="addressError"
+                   role="alert"
+                   class="hidden text-sm text-red-600 border border-red-200 bg-red-50 px-4 py-3">
+                  Please select or add a delivery address to continue.
+                </p>
+                <div class="grid sm:grid-cols-2 gap-4">
+                  {% for addr in addresses %}
+                    <div class="address-box cursor-pointer border p-5 relative transition hover:border-black {% if addr == selected_address %}ring-2 ring-black{% endif %}"
+                         data-id="{{ addr.id }}">
+                      {% if addr.is_default %}
+                        <span class="inline-block bg-black text-white text-[10px] uppercase tracking-wide px-2 py-0.5 mb-2">Default</span>
+                      {% endif %}
+                      <p class="font-medium pr-16">{{ addr.address_line }}</p>
+                      <p class="text-sm text-gray-500">{{ addr.city }}, {{ addr.postal_code }}</p>
+                      <p class="text-sm text-gray-500">{{ addr.country }}</p>
+                      <div class="absolute top-4 right-4 flex gap-3 items-center">
+                        <button type="button"
+                                class="editAddressBtn"
+                                aria-label="Edit address"
+                                data-id="{{ addr.id }}"
+                                data-address="{{ addr.address_line }}"
+                                data-country="{{ addr.country }}"
+                                data-city="{{ addr.city }}"
+                                data-postal="{{ addr.postal_code }}">
+                          <img src="{% static 'icons/pen.svg' %}"
+                               class="w-4 h-4 cursor-pointer"
+                               alt="">
+                        </button>
+                        <button type="button"
+                                class="deleteAddressBtn"
+                                aria-label="Delete address"
+                                data-id="{{ addr.id }}">
+                          <img src="{% static 'icons/trash.svg' %}"
+                               class="w-4 h-4 cursor-pointer"
+                               alt="">
+                        </button>
+                      </div>
+                    </div>
+                  {% endfor %}
+                  {% if addresses|length < 5 %}
+                    <button type="button"
+                            id="openAddressModal"
+                            class="cursor-pointer border-2 border-dashed border-gray-300 min-h-[110px] p-5 flex items-center justify-center gap-3 hover:border-black hover:bg-gray-50 transition">
+                      <span class="w-8 h-8 rounded-full border flex items-center justify-center text-lg leading-none">+</span>
+                      <span class="text-sm">Add address</span>
+                    </button>
                   {% endif %}
-                  <p class="font-medium pr-16">{{ addr.address_line }}</p>
-                  <p class="text-sm text-gray-500">{{ addr.city }}, {{ addr.postal_code }}</p>
-                  <p class="text-sm text-gray-500">{{ addr.country }}</p>
-                  <div class="absolute top-4 right-4 flex gap-3 items-center">
-                    <button type="button"
-                            class="editAddressBtn"
-                            aria-label="Edit address"
-                            data-id="{{ addr.id }}"
-                            data-address="{{ addr.address_line }}"
-                            data-country="{{ addr.country }}"
-                            data-city="{{ addr.city }}"
-                            data-postal="{{ addr.postal_code }}">
-                      <img src="{% static 'icons/pen.svg' %}"
-                           class="w-4 h-4 cursor-pointer"
-                           alt="">
-                    </button>
-                    <button type="button"
-                            class="deleteAddressBtn"
-                            aria-label="Delete address"
-                            data-id="{{ addr.id }}">
-                      <img src="{% static 'icons/trash.svg' %}"
-                           class="w-4 h-4 cursor-pointer"
-                           alt="">
-                    </button>
+                </div>
+              {% else %}
+                <div class="space-y-4">
+                  <div>
+                    <label for="street" class="block text-sm text-gray-600 mb-1">Street address</label>
+                    <input id="street"
+                           name="street"
+                           type="text"
+                           autocomplete="street-address"
+                           required
+                           placeholder="Street, number, entrance, floor..."
+                           class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+                  </div>
+                  <div class="grid sm:grid-cols-3 gap-4">
+                    <div>
+                      <label for="city" class="block text-sm text-gray-600 mb-1">City</label>
+                      <input id="city"
+                             name="city"
+                             type="text"
+                             autocomplete="address-level2"
+                             required
+                             class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+                    </div>
+                    <div>
+                      <label for="postal_code" class="block text-sm text-gray-600 mb-1">Postal code</label>
+                      <input id="postal_code"
+                             name="postal_code"
+                             type="text"
+                             autocomplete="postal-code"
+                             required
+                             class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+                    </div>
+                    <div>
+                      <label for="country" class="block text-sm text-gray-600 mb-1">Country</label>
+                      <input id="country"
+                             name="country"
+                             type="text"
+                             autocomplete="country-name"
+                             required
+                             class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+                    </div>
                   </div>
                 </div>
-              {% endfor %}
-              {% if addresses|length < 5 %}
-                <button type="button"
-                        id="openAddressModal"
-                        class="cursor-pointer border-2 border-dashed border-gray-300 min-h-[110px] p-5 flex items-center justify-center gap-3 hover:border-black hover:bg-gray-50 transition">
-                  <span class="w-8 h-8 rounded-full border flex items-center justify-center text-lg leading-none">+</span>
-                  <span class="text-sm">Add address</span>
-                </button>
               {% endif %}
-            </div>
-          {% else %}
-            <div class="space-y-4">
+          </div>
+          <!-- Office / locker search panel (Econt, BOX NOW) -->
+          <div id="panel-point" data-panel="point" class="delivery-panel hidden space-y-3">
+            <input type="hidden"
+                   name="pickup_point_id"
+                   id="pickupPointInput"
+                   value="{{ selected_point.external_id|default:'' }}">
+            <p id="pointError"
+               role="alert"
+               class="hidden text-sm text-red-600 border border-red-200 bg-red-50 px-4 py-3"></p>
+            <div id="pointSelected"
+                 class="{% if not selected_point %}hidden {% endif %}border border-black p-4 flex justify-between items-start gap-4">
               <div>
-                <label for="street" class="block text-sm text-gray-600 mb-1">Street address</label>
-                <input id="street"
-                       name="street"
-                       type="text"
-                       autocomplete="street-address"
-                       required
-                       placeholder="Street, number, entrance, floor..."
-                       class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+                <p id="pointSelectedName" class="font-medium">{{ selected_point.name }}</p>
+                <p id="pointSelectedAddress" class="text-sm text-gray-500">{{ selected_point.full_address }}</p>
               </div>
-              <div class="grid sm:grid-cols-3 gap-4">
-                <div>
-                  <label for="city" class="block text-sm text-gray-600 mb-1">City</label>
-                  <input id="city"
-                         name="city"
-                         type="text"
-                         autocomplete="address-level2"
-                         required
-                         class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
-                </div>
-                <div>
-                  <label for="postal_code" class="block text-sm text-gray-600 mb-1">Postal code</label>
-                  <input id="postal_code"
-                         name="postal_code"
-                         type="text"
-                         autocomplete="postal-code"
-                         required
-                         class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
-                </div>
-                <div>
-                  <label for="country" class="block text-sm text-gray-600 mb-1">Country</label>
-                  <input id="country"
-                         name="country"
-                         type="text"
-                         autocomplete="country-name"
-                         required
-                         class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
-                </div>
-              </div>
+              <button type="button"
+                      id="pointChange"
+                      class="text-sm underline underline-offset-2 cursor-pointer shrink-0">Change</button>
             </div>
-          {% endif %}
+            <div id="pointSearchBox" class="{% if selected_point %}hidden {% endif %}space-y-2">
+              <label for="pointSearch" id="pointSearchLabel" class="block text-sm text-gray-600">Find an office</label>
+              <input id="pointSearch"
+                     type="search"
+                     autocomplete="off"
+                     placeholder="Type a city, neighbourhood or street"
+                     class="border border-gray-300 w-full px-3 py-3 text-sm outline-none focus:border-black transition">
+              <ul id="pointResults"
+                  class="border border-gray-200 divide-y divide-gray-100 max-h-72 overflow-y-auto empty:hidden"></ul>
+              <p id="pointEmpty" class="hidden text-sm text-gray-500">Nothing found. Try another city or street name.</p>
+            </div>
+          </div>
         </section>
         <!-- 3. PAYMENT -->
         <section class="space-y-5">
@@ -227,7 +304,7 @@
               </div>
               <span class="text-sm text-gray-500">No fee</span>
             </label>
-            <label class="payment-option group border border-gray-300 p-4 cursor-pointer flex justify-between items-center transition hover:border-black has-[:checked]:ring-2 has-[:checked]:ring-black has-[:checked]:border-black">
+            <label id="codOption" class="payment-option group border border-gray-300 p-4 cursor-pointer flex justify-between items-center transition hover:border-black has-[:checked]:ring-2 has-[:checked]:ring-black has-[:checked]:border-black has-[:disabled]:opacity-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:hover:border-gray-300">
               <div class="flex items-center gap-4">
                 <input type="radio" name="payment_method" value="cod" class="sr-only">
                 <span class="w-5 h-5 border border-gray-400 rounded-full flex items-center justify-center shrink-0">
@@ -241,6 +318,7 @@
               <span class="text-sm text-gray-500">+3%</span>
             </label>
           </div>
+          <p id="codNote" class="hidden text-sm text-gray-500">Cash on delivery isn't available for lockers.</p>
         </section>
       </div>
       <!-- RIGHT: SUMMARY -->
@@ -298,7 +376,7 @@
             {% endif %}
             <div class="flex justify-between text-gray-600">
               <span>Delivery</span>
-              <span>{% if delivery_fee == 0 %}Free{% else %}€{{ delivery_fee|floatformat:2 }}{% endif %}</span>
+              <span id="deliveryValue">{% if delivery_fee == 0 %}Free{% else %}€{{ delivery_fee|floatformat:2 }}{% endif %}</span>
             </div>
             <div id="codRow" class="hidden flex justify-between text-gray-600">
               <span>Cash on delivery fee</span><span id="codFee">€0.00</span>
@@ -407,7 +485,7 @@
   <script>
 window.CHECKOUT_DATA = {
   subtotal: {{ discounted_subtotal|floatformat:"2u" }},
-  delivery: {{ delivery_fee|floatformat:"2u" }}
+  pointsUrl: "{% url 'search_pickup_points' %}"
 };
   </script>
   <script src="{% static 'js/checkout.js' %}"></script>

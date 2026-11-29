@@ -23,6 +23,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', include('store.urls')),
     path("account/", include("accounts.urls")),
-    path("order/", include("orders.urls") )
+    path("order/", include("orders.urls") ),
+    path("shipping/", include("shipping.urls")),
 ]
 handler404 = "django.views.defaults.page_not_found"

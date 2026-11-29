@@ -95,10 +95,14 @@
         <div class="lg:col-span-2 space-y-6">
           <div class="border border-gray-200 p-5 text-sm space-y-4">
             <div>
-              <p class="font-semibold mb-1">Delivery to</p>
+              <p class="font-semibold mb-1">{{ order.delivery_label }}</p>
               <p class="text-gray-600">{{ order.full_name }}</p>
               <p class="text-gray-600">{{ order.street }}, {{ order.city }}{% if order.postal_code %} {{ order.postal_code }}{% endif %}</p>
-              <p class="text-gray-600">{{ order.country }}</p>
+              {% if order.is_pickup %}
+                <p class="text-gray-600">Code: {{ order.pickup_point_id }}</p>
+              {% else %}
+                <p class="text-gray-600">{{ order.country }}</p>
+              {% endif %}
             </div>
             <div>
               <p class="font-semibold mb-1">Contact</p>

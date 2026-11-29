@@ -151,7 +151,9 @@
         <div class="bg-white w-full max-w-3xl p-6 space-y-4">
           <div class="flex justify-between items-center">
             <h2 class="text-lg font-semibold">Related Products</h2>
-            <button type="button" id="close-related" class="text-2xl cursor-pointer">×</button>
+            <button type="button" id="close-related" aria-label="Close" class="cursor-pointer hover:opacity-50 transition">
+              <img src="{% static 'icons/x.svg' %}" alt="" class="w-5 h-5">
+            </button>
           </div>
           <input type="text"
                  id="product-search"

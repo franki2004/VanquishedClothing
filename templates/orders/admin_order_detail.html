@@ -229,9 +229,13 @@
         <!-- Delivery address -->
         <section class="border border-gray-200">
           <div class="px-5 py-4 bg-gray-100 border-b border-gray-200">
-            <h2 class="font-semibold uppercase tracking-wider text-xs">Delivery address</h2>
+            <h2 class="font-semibold uppercase tracking-wider text-xs">Delivery</h2>
           </div>
           <div class="p-5 space-y-1 text-gray-600">
+            <p class="font-medium text-black">{{ order.delivery_label }}</p>
+            {% if order.is_pickup %}
+              <p>Code: <span class="font-mono text-black">{{ order.pickup_point_id }}</span></p>
+            {% endif %}
             <p>{{ order.street }}</p>
             <p>{{ order.city }}{% if order.postal_code %}, {{ order.postal_code }}{% endif %}</p>
             <p>{{ order.country }}</p>

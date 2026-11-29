@@ -31,6 +31,12 @@ class Order(models.Model):
     additional_info = models.TextField(blank=True)
     email = models.EmailField(null=True, blank=True)
 
+    # Empty on orders placed before couriers were added (those were all home delivery)
+    delivery_method = models.CharField(max_length=20, blank=True)
+    delivery_method_name = models.CharField(max_length=80, blank=True)
+    # Econt office code or BOX NOW locker id
+    pickup_point_id = models.CharField(max_length=50, blank=True)
+
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     cod_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -68,6 +74,16 @@ class Order(models.Model):
 
     def __str__(self):
         return f"Order #{self.id} - {self.full_name}"
+
+    PICKUP_METHODS = ("econt_office", "boxnow")
+
+    @property
+    def is_pickup(self):
+        return self.delivery_method in self.PICKUP_METHODS
+
+    @property
+    def delivery_label(self):
+        return self.delivery_method_name or "Delivery to address"
 
     RETURN_WINDOW_DAYS = 14
 

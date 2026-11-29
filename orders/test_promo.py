@@ -190,7 +190,7 @@ class CartAndCheckoutTests(PromoBase):
         self.client.post(reverse("checkout"), {
             "first_name": "Ivan", "last_name": "Petrov", "phone": "0888123456", "email": "ivan@mail.bg",
             "street": "Vitosha 1", "city": "Sofia", "postal_code": "1000", "country": "Bulgaria",
-            "payment_method": "cod",
+            "delivery_method": "econt_address", "payment_method": "cod",
         })
         order = Order.objects.get()
         self.assertEqual(order.promo_code, promo)

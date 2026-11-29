@@ -26,13 +26,14 @@ class OrderItemInline(admin.TabularInline):
 class OrderAdmin(admin.ModelAdmin):
     list_display = ("order_number", "full_name", "status_badge", "payment_method", "total", "created_at")
     list_display_links = ("order_number", "full_name")
-    list_filter = ("status", "payment_method", "created_at")
+    list_filter = ("status", "payment_method", "delivery_method", "created_at")
     search_fields = ("id", "full_name", "email", "phone")
     date_hierarchy = "created_at"
     list_per_page = 25
     inlines = [OrderItemInline]
     fieldsets = (
         ("Customer", {"fields": ("user", "full_name", "email", "phone")}),
+        ("Delivery", {"fields": ("delivery_method", "delivery_method_name", "pickup_point_id")}),
         ("Shipping address", {"fields": ("street", "city", "postal_code", "country", "additional_info")}),
         ("Payment", {"fields": ("payment_method", "subtotal", "delivery_fee", "cod_fee", "total", "stripe_session_id")}),
         ("Status", {"fields": ("status", "comment", "delivered_at", "created_at")}),

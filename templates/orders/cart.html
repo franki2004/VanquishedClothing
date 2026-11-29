@@ -212,12 +212,12 @@
               {% endif %}
               <div class="flex justify-between">
                 <span class="text-gray-600">Delivery</span>
-                <span>{% if delivery_fee == 0 %}Free{% else %}€{{ delivery_fee|floatformat:2 }}{% endif %}</span>
+                <span>{% if delivery_fee == 0 %}Free{% else %}from €{{ delivery_fee|floatformat:2 }}{% endif %}</span>
               </div>
             </div>
             <hr class="border-gray-200">
             <div class="flex justify-between font-semibold text-lg">
-              <span>Total</span>
+              <span>{% if delivery_fee == 0 %}Total{% else %}Estimated total{% endif %}</span>
               <span>€{{ total|floatformat:2 }}</span>
             </div>
             <!-- CHECKOUT ACTIONS -->
@@ -238,7 +238,7 @@
                 </a>
               {% endif %}
             </div>
-            <p class="text-xs text-gray-400 text-center">Pay by card or cash on delivery (+3%). Taxes included.</p>
+            <p class="text-xs text-gray-400 text-center">Econt office, address or locker delivery. Pay by card or cash on delivery (+3%). Taxes included.</p>
           </div>
         </div>
       </div>

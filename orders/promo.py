@@ -43,6 +43,8 @@ class PricedLine:
 class CartPricing:
     lines: list = field(default_factory=list)
     promo: PromoCode = None
+    # Set to the chosen delivery option's price at checkout
+    delivery_price: Decimal = DELIVERY_FEE
 
     @property
     def subtotal(self):
@@ -58,7 +60,7 @@ class CartPricing:
 
     @property
     def delivery_fee(self):
-        return DELIVERY_FEE if 0 < self.discounted_subtotal < FREE_DELIVERY_FROM else Decimal("0.00")
+        return self.delivery_price if 0 < self.discounted_subtotal < FREE_DELIVERY_FROM else Decimal("0.00")
 
     @property
     def total(self):

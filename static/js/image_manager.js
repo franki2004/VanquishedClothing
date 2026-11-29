@@ -46,8 +46,8 @@
                  class="absolute inset-0 w-full h-full object-contain pointer-events-none">
             <span class="badge absolute top-2 left-2 bg-black text-white text-xs px-2 py-1"></span>
             <button type="button" aria-label="Remove image"
-                    class="remove-btn absolute top-2 right-2 w-8 h-8 flex items-center justify-center bg-white/90 border text-lg leading-none hover:bg-black hover:text-white cursor-pointer">
-              ×
+                    class="remove-btn group absolute top-2 right-2 w-8 h-8 flex items-center justify-center bg-white/90 border hover:bg-black cursor-pointer">
+              <img src="${window.ICONS.x}" alt="" class="w-3.5 h-3.5 pointer-events-none group-hover:invert">
             </button>
           `;
   

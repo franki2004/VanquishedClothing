@@ -96,7 +96,7 @@ function renderRelated() {
 
         el.innerHTML = `
             <span>${name}</span>
-            <button type="button">×</button>
+            <button type="button" aria-label="Remove" class="cursor-pointer hover:opacity-50"><img src="${window.ICONS.x}" alt="" class="w-3.5 h-3.5"></button>
             <input type="hidden" name="related_products" value="${id}">
         `;
 

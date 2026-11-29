@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     'store',
     "accounts",
     "orders",
+    "shipping",
     'cloudinary',
     'cloudinary_storage',
 ]

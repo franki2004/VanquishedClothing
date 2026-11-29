@@ -24,6 +24,7 @@ from .emails import send_order_email, send_return_email
 from .promo import PromoError, check_code, cart_pricing, find_code, price_items
 from store.models import PromoCode
 import logging
+from shipping.models import BOXNOW, DeliveryOption, PickupPoint
 from django_ratelimit.decorators import ratelimit
 import json
 from types import SimpleNamespace
@@ -71,6 +72,10 @@ def cart_view(request):
     pricing, promo_error = cart_pricing(cart, items, user=user)
     if promo_error:
         messages.warning(request, promo_error)
+
+    cheapest = DeliveryOption.objects.filter(is_active=True).order_by("price").first()
+    if cheapest:
+        pricing.delivery_price = cheapest.price
 
     discounted = pricing.discounted_subtotal
     return render(request, "orders/cart.html", {
@@ -161,6 +166,39 @@ def update_cart_item(request, item_id):
 # ---------------------------
 # CHECKOUT
 # ---------------------------
+def _delivery_destination(post, option, user, addresses):
+    """Work out where the order goes. Returns (address, pickup_point_id, error)."""
+    if option.is_address:
+        if user:
+            address_id = post.get("address_id", "")
+            chosen = addresses.filter(id=int(address_id)).first() if address_id.isdigit() else None
+            if not chosen:
+                return None, "", "Please select a delivery address."
+            return chosen, "", None
+
+        street = post.get("street", "").strip()
+        city = post.get("city", "").strip()
+        postal_code = post.get("postal_code", "").strip()
+        country = post.get("country", "").strip()
+        if not all([street, city, postal_code, country]):
+            return None, "", "Please fill in your full delivery address."
+        return SimpleNamespace(id=None, city=city, postal_code=postal_code,
+                               address_line=street, country=country), "", None
+
+    point = PickupPoint.objects.filter(
+        provider=option.point_provider,
+        external_id=post.get("pickup_point_id", "").strip(),
+        is_active=True,
+    ).first()
+    if not point:
+        what = "locker" if option.is_locker else "Econt office"
+        return None, "", f"Please choose a {what} from the list."
+    # BOX NOW names already contain the street, Econt names are just the office name
+    line = point.name if point.provider == BOXNOW else ", ".join(filter(None, [point.name, point.address]))
+    return SimpleNamespace(id=None, city=point.city, postal_code=point.postal_code,
+                           address_line=line[:255], country="Bulgaria"), point.external_id, None
+
+
 @ratelimit(key="user_or_ip", rate="10/m", method="POST", block=True)
 def checkout(request):
     cart = get_or_create_cart(request)
@@ -174,6 +212,17 @@ def checkout(request):
     pricing, promo_error = cart_pricing(cart, list(items), user=user)
     if promo_error:
         messages.warning(request, promo_error)
+
+    delivery_options = list(DeliveryOption.objects.filter(is_active=True))
+    if not delivery_options:
+        logger.error("No active delivery options - checkout is unavailable")
+        messages.error(request, "Checkout is temporarily unavailable. Please try again later.")
+        return redirect("cart")
+    posted_code = request.POST.get("delivery_method", "")
+    selected_option = next((o for o in delivery_options if o.code == posted_code), None)
+    shown_option = selected_option or delivery_options[0]
+    pricing.delivery_price = shown_option.price
+
     subtotal = pricing.subtotal
     delivery_fee = pricing.delivery_fee
     total = pricing.total
@@ -198,7 +247,20 @@ def checkout(request):
     } if user else None
 
     def render_checkout(customer_form, address_form=None, chosen=None):
+        shown = shown_option
+        point = None
+        if shown.point_provider and request.method == "POST":
+            point = PickupPoint.objects.filter(
+                provider=shown.point_provider,
+                external_id=request.POST.get("pickup_point_id", ""),
+                is_active=True,
+            ).first()
         return render(request, "orders/checkout.html", {
+            "delivery_options": [
+                {"option": o, "fee": o.fee_for(pricing.discounted_subtotal)} for o in delivery_options
+            ],
+            "selected_delivery": shown.code,
+            "selected_point": point,
             "items": items,
             "lines": pricing.lines,
             "promo": pricing.promo,
@@ -219,12 +281,8 @@ def checkout(request):
         chosen_address = None
 
         if user:
-            address_id = request.POST.get("address_id")
-            chosen_address = (
-                addresses.filter(id=int(address_id)).first()
-                if address_id and address_id.isdigit()
-                else None
-            )
+            address_id = request.POST.get("address_id", "")
+            chosen_address = addresses.filter(id=int(address_id)).first() if address_id.isdigit() else None
             action = request.POST.get("address_action", "order")
 
             # --- address modal actions ---
@@ -247,39 +305,34 @@ def checkout(request):
                     chosen_address.delete()
                 return redirect("checkout")
 
-            # --- placing the order ---
-            if not chosen_address:
-                messages.error(request, "Please select a delivery address.")
-                return render_checkout(customer_form)
+        # --- placing the order ---
+        if not customer_form.is_valid():
+            messages.error(request, "Please fix the errors in your contact details.")
+            return render_checkout(customer_form, chosen=chosen_address)
 
-            if not customer_form.is_valid():
-                messages.error(request, "Please fix the errors in your contact details.")
-                return render_checkout(customer_form, chosen=chosen_address)
+        option = selected_option
+        if not option:
+            messages.error(request, "Please choose how you'd like to receive your order.")
+            return render_checkout(customer_form, chosen=chosen_address)
 
-            addr_info = chosen_address
-
-        else:
-            if not customer_form.is_valid():
-                messages.error(request, "Please fix the errors in your contact details.")
-                return render_checkout(customer_form)
-
-            street = request.POST.get("street", "").strip()
-            city = request.POST.get("city", "").strip()
-            postal_code = request.POST.get("postal_code", "").strip()
-            country = request.POST.get("country", "").strip()
-
-            if not all([street, city, postal_code, country]):
-                messages.error(request, "Please fill in your full delivery address.")
-                return render_checkout(customer_form)
-
-            addr_info = SimpleNamespace(
-                id=None, city=city, postal_code=postal_code,
-                address_line=street, country=country,
-            )
+        addr_info, pickup_point_id, error = _delivery_destination(request.POST, option, user, addresses)
+        if error:
+            messages.error(request, error)
+            return render_checkout(customer_form, chosen=chosen_address)
 
         if payment_method not in ("card", "cod"):
             messages.error(request, "Please choose a payment method.")
             return render_checkout(customer_form, chosen=chosen_address)
+
+        if payment_method == "cod" and not option.allows_cod:
+            messages.error(request, "Cash on delivery isn't available for lockers. Please pay by card.")
+            return render_checkout(customer_form, chosen=chosen_address)
+
+        delivery_fields = {
+            "delivery_method": option.code,
+            "delivery_method_name": option.name,
+            "pickup_point_id": pickup_point_id,
+        }
 
         first_name = customer_form.cleaned_data["first_name"]
         last_name = customer_form.cleaned_data["last_name"]
@@ -294,6 +347,7 @@ def checkout(request):
                 messages.error(request, promo_error + " Please check your new total.")
                 return redirect("checkout")
         promo = pricing.promo
+        pricing.delivery_price = option.price
         delivery_fee = pricing.delivery_fee
 
         cod_fee = pricing.cod_fee() if payment_method == "cod" else Decimal("0.00")
@@ -347,7 +401,7 @@ def checkout(request):
                 line_items.append({
                     "price_data": {
                         "currency": "eur",
-                        "product_data": {"name": "Delivery Fee"},
+                        "product_data": {"name": f"Delivery - {option.name}"},
                         "unit_amount": int(delivery_fee * 100),
                     },
                     "quantity": 1,
@@ -366,6 +420,7 @@ def checkout(request):
                 "street": addr_info.address_line,
                 "country": addr_info.country,
                 "delivery_fee": str(delivery_fee),
+                **delivery_fields,
                 "promo_code_id": str(promo.id) if promo else "",
                 "promo_code": promo.code if promo else "",
             }
@@ -430,6 +485,7 @@ def checkout(request):
                 total=total_with_fees,
                 payment_method="cod",
                 status="pending",
+                **delivery_fields,
                 **promo_fields,
             )
 
@@ -534,6 +590,9 @@ def _fulfil_card_order(session):
             city=metadata.get("city", ""),
             postal_code=metadata.get("postal_code", ""),
             country=metadata.get("country", ""),
+            delivery_method=metadata.get("delivery_method", ""),
+            delivery_method_name=metadata.get("delivery_method_name", ""),
+            pickup_point_id=metadata.get("pickup_point_id", ""),
             subtotal=pricing.subtotal,
             delivery_fee=delivery_fee,
             total=amount_total,

@@ -83,10 +83,10 @@
               <!-- DELIVERY -->
               <tr>
                 <td style="padding:28px 36px 40px 36px;font-family:Arial,Helvetica,sans-serif;font-size:13px;line-height:20px;color:#4b5563;">
-                  <strong style="color:#000000;">Delivery to</strong><br>
+                  <strong style="color:#000000;">{{ order.delivery_label }}</strong><br>
                   {{ order.full_name }}<br>
                   {{ order.street }}, {{ order.city }}{% if order.postal_code %} {{ order.postal_code }}{% endif %}<br>
-                  {{ order.country }}<br>
+                  {% if order.is_pickup %}Office / locker code: {{ order.pickup_point_id }}{% else %}{{ order.country }}{% endif %}<br>
                   {{ order.phone }}<br>
                   <span style="color:#000000;">Payment:</span> {{ order.get_payment_method_display }}
                 </td>

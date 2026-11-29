@@ -23,6 +23,9 @@
         }
       </style>
     {% endblock %}
+    <script>
+      window.ICONS = { x: "{% static 'icons/x.svg' %}" };
+    </script>
     {% block extra_style %}{% endblock %}
   </head>
   <body class="bg-white text-gray-800 flex flex-col min-h-screen">
@@ -181,17 +184,9 @@
               </div>
               <button type="button"
                       @click="closeSearch()"
-                      class="w-10 h-10 flex items-center justify-center bg-gray-100 hover:bg-black hover:text-white transition duration-200 cursor-pointer"
+                      class="group w-10 h-10 flex items-center justify-center bg-gray-100 hover:bg-black transition duration-200 cursor-pointer"
                       aria-label="Close search">
-                <svg xmlns="http://www.w3.org/2000/svg"
-                     width="20"
-                     height="20"
-                     viewBox="0 0 24 24"
-                     fill="none"
-                     stroke="currentColor"
-                     stroke-width="1.8">
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
+                <img src="{% static 'icons/x.svg' %}" alt="" class="w-5 h-5 group-hover:invert transition duration-200">
               </button>
             </div>
             <form action="{% url 'search' %}" method="get" @submit="results = []">
@@ -337,8 +332,10 @@
         <!-- CLOSE BUTTON -->
         <button type="button"
                 @click="menuOpen = false"
-                class="text-3xl mb-8 cursor-pointer hover:opacity-50 transition"
-                aria-label="Close menu">×</button>
+                class="mb-8 cursor-pointer hover:opacity-50 transition"
+                aria-label="Close menu">
+          <img src="{% static 'icons/x.svg' %}" alt="" class="w-6 h-6">
+        </button>
         <!-- MAIN NAVIGATION -->
         <nav class="space-y-4 mb-8">
           {% if is_moderator %}
