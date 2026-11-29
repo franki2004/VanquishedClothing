@@ -13,7 +13,8 @@ from django.db.models import (
     F,
     Count
 )
-from django.contrib.admin.views.decorators import staff_member_required
+from accounts.permissions import moderator_required, is_moderator
+from accounts.activity import log_bulk_update
 from django.db import transaction 
 from orders.forms import AddToCartForm
 from orders.views import get_or_create_cart
@@ -417,7 +418,7 @@ def search(request):
     )
 
 def product_detail(request, id):
-    if request.user.is_staff:
+    if is_moderator(request.user):
         product = get_object_or_404(Product, id=id)
     else:
         product = get_object_or_404(
@@ -502,7 +503,7 @@ def product_detail(request, id):
     )
 
 
-@staff_member_required
+@moderator_required
 def add_product(request):
     categories = Category.objects.all()
     tags = Tag.objects.all()
@@ -570,7 +571,7 @@ def add_product(request):
         },
     )
 
-@staff_member_required
+@moderator_required
 def related_products_search(request):
     q = request.GET.get("q", "").strip()
     page = int(request.GET.get("page", 1))
@@ -608,7 +609,7 @@ def related_products_search(request):
         "has_previous": page_obj.has_previous(),
     })
 
-@staff_member_required
+@moderator_required
 @require_POST
 def add_to_draft(request, id):
     product = get_object_or_404(Product, id=id)
@@ -619,7 +620,7 @@ def add_to_draft(request, id):
 
     return redirect("draft_products")
 
-@staff_member_required
+@moderator_required
 def draft_products(request):
 
     if request.method == "POST":
@@ -629,9 +630,11 @@ def draft_products(request):
         products = Product.objects.filter(id__in=ids)
 
         if action == "activate":
+            log_bulk_update(request.user, products, status="active")
             products.update(status="active")
 
         elif action == "archive":
+            log_bulk_update(request.user, products, status="archived")
             products.update(status="archived")
 
         elif action == "delete":
@@ -645,7 +648,7 @@ def draft_products(request):
 
     return render(request, "store/draft_products.html", context)
 
-@staff_member_required
+@moderator_required
 def edit_product(request, id):
     product = get_object_or_404(
         Product.objects.prefetch_related("images", "related_products", "tags", "variants"),
@@ -739,7 +742,7 @@ def edit_product(request, id):
 
 
 
-@staff_member_required
+@moderator_required
 def product_discount_manage(request):
     paginate_by = 10
     query = request.GET.get("q", "").strip()
@@ -770,7 +773,9 @@ def product_discount_manage(request):
             return redirect(request.path + querystring)
 
         if action == "clear":
-            updated = Product.objects.filter(id__in=product_ids).update(
+            selected = Product.objects.filter(id__in=product_ids)
+            log_bulk_update(request.user, selected, discount_percent=0, discount_start=None, discount_end=None)
+            updated = selected.update(
                 discount_percent=0, discount_start=None, discount_end=None
             )
             messages.success(request, f"Removed discount from {updated} product(s).")
@@ -778,11 +783,14 @@ def product_discount_manage(request):
 
         form = DiscountForm(request.POST)
         if form.is_valid():
-            updated = Product.objects.filter(id__in=product_ids).update(
-                discount_percent=form.cleaned_data["discount_percent"],
-                discount_start=form.cleaned_data["discount_start"],
-                discount_end=form.cleaned_data["discount_end"],
-            )
+            new_values = {
+                "discount_percent": form.cleaned_data["discount_percent"],
+                "discount_start": form.cleaned_data["discount_start"],
+                "discount_end": form.cleaned_data["discount_end"],
+            }
+            selected = Product.objects.filter(id__in=product_ids)
+            log_bulk_update(request.user, selected, **new_values)
+            updated = selected.update(**new_values)
             messages.success(request, f"Discount applied to {updated} product(s).")
             return redirect(request.path + querystring)
 
@@ -802,7 +810,7 @@ def product_discount_manage(request):
     }
     return render(request, "store/discount_manage.html", context)
 
-@staff_member_required
+@moderator_required
 @require_POST
 def create_tag(request):
     name = request.POST.get("name", "").strip()
@@ -818,4 +826,4 @@ def create_tag(request):
         tag = Tag.objects.create(name=name)
         created = True
 
-    return JsonResponse({"id": tag.id, "name": tag.name, "created": created})
+    return JsonResponse({"id": tag.id, "name": tag.name, "created": created})

@@ -16,7 +16,7 @@ from store.models import ProductVariant, ProductVariantReservation
 from accounts.forms import AddressForm
 from .forms import CustomerForm
 from django.conf import settings
-from django.contrib.admin.views.decorators import staff_member_required
+from accounts.permissions import moderator_required, is_moderator
 from django.contrib.auth import get_user_model
 from django.db.models import Q, Count, Sum, Exists, OuterRef
 from django.utils.dateparse import parse_date
@@ -599,7 +599,7 @@ ORDER_SORTS = {
 }
 
 
-@staff_member_required
+@moderator_required
 def admin_orders(request):
     status_filter = request.GET.get("status", "all")
     if status_filter not in dict(ORDER_TABS):
@@ -699,7 +699,7 @@ def admin_orders(request):
     })
 
 
-@staff_member_required
+@moderator_required
 def admin_order_detail(request, order_id):
     order = get_object_or_404(
         Order.objects.select_related("user").prefetch_related(

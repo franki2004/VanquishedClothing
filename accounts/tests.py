@@ -212,3 +212,161 @@ class ReviewTests(TestCase):
         Review.objects.create(product=self.product, user=other, rating=3, comment="b")
         self.assertEqual(self.product.average_rating(), 4)
         self.assertEqual(self.product.review_count(), 2)
+
+
+# ---------------------------------------------------------------------------
+# Moderator role
+# ---------------------------------------------------------------------------
+from django.contrib.auth.models import Group
+from django.core.management import call_command
+from django.urls import reverse
+
+from accounts.permissions import MODERATORS_GROUP, is_moderator
+
+
+class ModeratorRoleTests(TestCase):
+    def setUp(self):
+        self.group = Group.objects.get(name=MODERATORS_GROUP)
+        self.customer = User.objects.create_user("c@test.com", "Parola123")
+        self.mod = User.objects.create_user("m@test.com", "Parola123")
+        self.mod.groups.add(self.group)
+        self.mod.refresh_from_db()
+
+    def test_group_is_created_by_migrate(self):
+        self.assertTrue(Group.objects.filter(name=MODERATORS_GROUP).exists())
+
+    def test_moderator_has_shop_permissions(self):
+        for perm in ("store.add_product", "store.delete_product", "store.change_category",
+                     "orders.change_order", "accounts.delete_review"):
+            self.assertTrue(self.mod.has_perm(perm), perm)
+
+    def test_moderator_cannot_delete_orders_or_edit_reviews(self):
+        for perm in ("orders.delete_order", "orders.delete_orderitem", "accounts.change_review"):
+            self.assertFalse(self.mod.has_perm(perm), perm)
+
+    def test_moderator_has_no_user_permissions(self):
+        for perm in ("accounts.view_customuser", "accounts.change_customuser",
+                     "accounts.delete_customuser", "accounts.view_address",
+                     "auth.change_group", "auth.change_permission"):
+            self.assertFalse(self.mod.has_perm(perm), perm)
+
+    def test_joining_group_sets_is_staff_and_leaving_removes_it(self):
+        self.assertTrue(self.mod.is_staff)
+        self.mod.groups.remove(self.group)
+        self.mod.refresh_from_db()
+        self.assertFalse(self.mod.is_staff)
+
+    def test_is_moderator(self):
+        admin = User.objects.create_superuser("root@test.com", "Parola123")
+        self.assertTrue(is_moderator(self.mod))
+        self.assertTrue(is_moderator(admin))
+        self.assertFalse(is_moderator(self.customer))
+
+    def test_panel_access(self):
+        url = reverse("admin_orders")
+        self.assertEqual(self.client.get(url).status_code, 302)  # anonymous -> login
+        self.client.force_login(self.customer)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.mod)
+        self.assertEqual(self.client.get(url).status_code, 200)
+
+    def test_moderator_cannot_open_users_in_django_admin(self):
+        self.client.force_login(self.mod)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/accounts/customuser/").status_code, 403)
+        self.assertEqual(self.client.get("/admin/store/product/").status_code, 200)
+
+    def test_set_moderator_command(self):
+        call_command("set_moderator", "c@test.com")
+        self.customer.refresh_from_db()
+        self.assertTrue(self.customer.is_staff)
+        call_command("set_moderator", "c@test.com", "--remove")
+        self.customer.refresh_from_db()
+        self.assertFalse(self.customer.is_staff)
+
+
+
+from orders.models import Order
+from accounts.models import ActivityLog
+
+
+class ReviewModerationTests(TestCase):
+    def setUp(self):
+        self.product = Product.objects.create(name="Tee", slug="tee", price=10)
+        self.author = User.objects.create_user("a@test.com", "Parola123")
+        self.mod = User.objects.create_user("m@test.com", "Parola123")
+        self.mod.groups.add(Group.objects.get(name=MODERATORS_GROUP))
+        self.review = Review.objects.create(product=self.product, user=self.author, rating=4, comment="Nice")
+
+    def test_moderator_cannot_edit_someone_elses_review(self):
+        self.client.force_login(self.mod)
+        r = self.client.post(reverse("edit_review", args=[self.review.id]), {"rating": 1, "comment": "Bad"})
+        self.assertEqual(r.status_code, 403)
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.comment, "Nice")
+
+    def test_moderator_can_delete_review(self):
+        self.client.force_login(self.mod)
+        self.client.post(reverse("delete_review", args=[self.review.id]))
+        self.assertFalse(Review.objects.filter(id=self.review.id).exists())
+
+    def test_author_can_still_edit(self):
+        self.client.force_login(self.author)
+        self.client.post(reverse("edit_review", args=[self.review.id]), {"rating": 5, "comment": "Great"})
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.comment, "Great")
+
+
+class ActivityLogTests(TestCase):
+    def setUp(self):
+        self.mod = User.objects.create_user("m@test.com", "Parola123")
+        self.mod.groups.add(Group.objects.get(name=MODERATORS_GROUP))
+        self.customer = User.objects.create_user("c@test.com", "Parola123")
+        self.admin = User.objects.create_superuser("root@test.com", "Parola123")
+        self.product = Product.objects.create(name="Tee", slug="tee", price=10, status="draft")
+
+    def test_bulk_activate_is_logged_with_changes(self):
+        self.client.force_login(self.mod)
+        self.client.post(reverse("draft_products"), {"selected_products": [self.product.id], "action": "activate"})
+        log = ActivityLog.objects.get()
+        self.assertEqual(log.user_email, "m@test.com")
+        self.assertEqual(log.action, "update")
+        self.assertEqual(log.changes["status"], ["draft", "active"])
+
+    def test_delete_is_logged(self):
+        self.client.force_login(self.mod)
+        self.client.post(reverse("draft_products"), {"selected_products": [self.product.id], "action": "delete"})
+        self.assertTrue(ActivityLog.objects.filter(action="delete", object_repr__icontains="Tee").exists())
+
+    def test_customer_actions_are_not_logged(self):
+        self.client.force_login(self.customer)
+        self.client.post(reverse("draft_products"), {"selected_products": [self.product.id], "action": "activate"})
+        self.assertFalse(ActivityLog.objects.exists())
+
+    def test_only_admin_can_open_log_page(self):
+        self.client.force_login(self.mod)
+        self.assertEqual(self.client.get(reverse("activity_log")).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(reverse("activity_log")).status_code, 200)
+
+
+class OrderProtectionTests(TestCase):
+    def setUp(self):
+        self.mod = User.objects.create_user("m@test.com", "Parola123")
+        self.mod.groups.add(Group.objects.get(name=MODERATORS_GROUP))
+        self.order = Order.objects.create(
+            full_name="Ivan Ivanov", phone="0888123456", city="Sofia", street="Main 1",
+            country="Bulgaria", subtotal=50, total=55, payment_method="card",
+        )
+
+    def test_moderator_cannot_delete_order_in_admin(self):
+        self.client.force_login(self.mod)
+        r = self.client.get(f"/admin/orders/order/{self.order.id}/delete/")
+        self.assertEqual(r.status_code, 403)
+
+    def test_money_fields_are_read_only_for_moderators(self):
+        self.client.force_login(self.mod)
+        r = self.client.get(f"/admin/orders/order/{self.order.id}/change/")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('name="total"', r.content.decode())
+        self.assertIn('name="status"', r.content.decode())

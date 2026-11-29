@@ -341,7 +341,7 @@
                 aria-label="Close menu">×</button>
         <!-- MAIN NAVIGATION -->
         <nav class="space-y-4 mb-8">
-          {% if user.is_staff %}
+          {% if is_moderator %}
             <a href="{% url 'admin:index' %}"
                class="block text-lg font-semibold text-gray-900 hover:text-gray-500 transition cursor-pointer">
               Admin
@@ -362,6 +362,12 @@
                class="block text-lg font-semibold text-gray-900 hover:text-gray-500 transition cursor-pointer">
               Drafts
             </a>
+            {% if is_admin %}
+              <a href="{% url 'activity_log' %}"
+                 class="block text-lg font-semibold text-gray-900 hover:text-gray-500 transition cursor-pointer">
+                Activity log
+              </a>
+            {% endif %}
             <hr class="my-6 border-gray-200" />
           {% endif %}
           <!-- SHOP LINKS -->

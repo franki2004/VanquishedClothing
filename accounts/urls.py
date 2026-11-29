@@ -34,4 +34,5 @@ urlpatterns = [
     path('product/<int:product_id>/review/add/', views.add_review, name='add_review'),
     path('review/<int:review_id>/edit/', views.edit_review, name='edit_review'),
     path('review/<int:review_id>/delete/', views.delete_review, name='delete_review'),
-]
+    path('activity/', views.activity_log, name='activity_log'),
+]

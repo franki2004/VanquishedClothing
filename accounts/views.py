@@ -1,8 +1,10 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout
 from django.contrib.auth.decorators import login_required
+from .permissions import admin_required, can_delete_review, can_edit_review
 from django.contrib.auth import get_user_model
-from .models import Review
+from .models import ActivityLog, Review
+from django.utils.dateparse import parse_date
 from store.models import Product
 from .forms import UserFieldUpdateForm, AddressForm, LoginForm, RegisterForm, ReviewForm
 from django.core.paginator import Paginator
@@ -264,10 +266,6 @@ def account_dashboard(request):
         "order_filter": order_filter,
     })
 
-def _can_modify(user, review):
-    return user.is_staff or user.is_superuser or review.user_id == user.id
-
-
 @login_required
 @require_POST
 def add_review(request, product_id):
@@ -300,7 +298,7 @@ def add_review(request, product_id):
 def edit_review(request, review_id):
     review = get_object_or_404(Review, id=review_id)
 
-    if not _can_modify(request.user, review):
+    if not can_edit_review(request.user, review):
         return HttpResponseForbidden("You can't edit this review.")
 
     form = ReviewForm(request.POST, instance=review)
@@ -316,10 +314,54 @@ def edit_review(request, review_id):
 def delete_review(request, review_id):
     review = get_object_or_404(Review, id=review_id)
 
-    if not _can_modify(request.user, review):
+    if not can_delete_review(request.user, review):
         return HttpResponseForbidden("You can't delete this review.")
 
     product_id = review.product_id
     review.delete()
     messages.success(request, "Review deleted.")
     return redirect(f"{reverse('product', args=[product_id])}#reviews")
+
+@admin_required
+def activity_log(request):
+    logs = ActivityLog.objects.select_related("user")
+
+    moderator = request.GET.get("user", "")
+    action = request.GET.get("action", "")
+    model_name = request.GET.get("model", "")
+    query = request.GET.get("q", "").strip()
+    date_from = parse_date(request.GET.get("from", "") or "")
+    date_to = parse_date(request.GET.get("to", "") or "")
+
+    if moderator:
+        logs = logs.filter(user_email=moderator)
+    if action:
+        logs = logs.filter(action=action)
+    if model_name:
+        logs = logs.filter(model_name=model_name)
+    if query:
+        logs = logs.filter(Q(object_repr__icontains=query) | Q(object_id=query))
+    if date_from:
+        logs = logs.filter(created_at__date__gte=date_from)
+    if date_to:
+        logs = logs.filter(created_at__date__lte=date_to)
+
+    params = request.GET.copy()
+    params.pop("page", None)
+
+    page_obj = Paginator(logs, 25).get_page(request.GET.get("page"))
+    return render(request, "accounts/activity_log.html", {
+        "page_obj": page_obj,
+        "logs": page_obj.object_list,
+        "moderators": ActivityLog.objects.order_by("user_email").values_list("user_email", flat=True).distinct(),
+        "model_names": ActivityLog.objects.order_by("model_name").values_list("model_name", flat=True).distinct(),
+        "actions": ActivityLog.ACTION_CHOICES,
+        "selected_user": moderator,
+        "selected_action": action,
+        "selected_model": model_name,
+        "query": query,
+        "date_from": date_from,
+        "date_to": date_to,
+        "has_filters": any([moderator, action, model_name, query, date_from, date_to]),
+        "page_qs": params.urlencode(),
+    })
