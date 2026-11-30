@@ -2,6 +2,7 @@
 {% load static %}
 {% block title %}{% if title %}{{ title }}{% else %}{{ category.name }}{% endif %}{% endblock %}
 {% block content %}
+  {% include "store/_color_swatches_css.html" with swatch_colors=color_options %}
   <style>
   [x-cloak] { display: none !important; }
 
@@ -97,6 +98,25 @@
               {% endfor %}
             </div>
           </div>
+          <!-- COLOR -->
+          {% if color_options %}
+            <div class="space-y-3">
+              <h3 class="text-sm font-semibold uppercase tracking-wide">Color</h3>
+              <div class="grid grid-cols-4 gap-x-2 gap-y-4">
+                {% for c in color_options %}
+                  <label class="cursor-pointer flex flex-col items-center gap-1.5 text-center">
+                    <input type="checkbox"
+                           name="color"
+                           value="{{ c.slug }}"
+                           class="peer sr-only"
+                           {% if c.slug in selected_colors %}checked{% endif %}>
+                    <span class="swatch-{{ c.slug }} block w-8 h-8 rounded-full border border-gray-300 ring-offset-2 transition peer-hover:border-black peer-checked:ring-1 peer-checked:ring-black peer-focus-visible:ring-2 peer-focus-visible:ring-black"></span>
+                    <span class="text-[11px] leading-tight text-gray-600 peer-checked:text-black peer-checked:font-medium">{{ c.name }}</span>
+                  </label>
+                {% endfor %}
+              </div>
+            </div>
+          {% endif %}
           <!-- LIMITED -->
           <div class="space-y-3">
             <h3 class="text-sm font-semibold uppercase tracking-wide">Limited</h3>

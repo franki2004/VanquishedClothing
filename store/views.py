@@ -1,5 +1,5 @@
 from django.shortcuts import render, get_object_or_404, redirect
-from .models import Category, Product, ProductImage, ProductVariant, Tag
+from .models import Category, Color, Product, ProductImage, ProductVariant, Tag
 from django.views.decorators.http import require_POST
 from django.http import JsonResponse
 from django.db.models import (
@@ -63,6 +63,13 @@ def listing_context(request, page_obj):
         chips.append({"label": f"Up to €{params['max_price']}", "url": remove("max_price")})
     for size in params.getlist("size"):
         chips.append({"label": f"Size {size}", "url": remove("size", size)})
+    selected_colors = params.getlist("color")
+    if selected_colors:
+        color_names = dict(
+            Color.objects.filter(slug__in=selected_colors).values_list("slug", "name")
+        )
+        for slug in selected_colors:
+            chips.append({"label": color_names.get(slug, slug.title()), "url": remove("color", slug)})
     if params.get("limited") == "true":
         chips.append({"label": "Limited only", "url": remove("limited")})
     if params.get("discount"):
@@ -83,6 +90,9 @@ def listing_context(request, page_obj):
         "hidden_params": hidden_params,
         "active_filters": chips,
         "clear_url": clear_url,
+        # only colors that live products actually have; Black/White first via Color.order
+        "color_options": Color.objects.filter(products__status="active").distinct(),
+        "selected_colors": selected_colors,
     }
 def apply_filters(request, products):
     min_price = request.GET.get("min_price")
@@ -101,6 +111,10 @@ def apply_filters(request, products):
         ).distinct()
 
     selected_sizes = sizes
+
+    colors = request.GET.getlist("color")
+    if colors:
+        products = products.filter(colors__slug__in=colors).distinct()
 
     limited = request.GET.get("limited")
     if limited == "true":
@@ -190,7 +204,7 @@ def search_products(query):
         Product.objects
         .filter(status="active")
         .select_related("category")
-        .prefetch_related("images", "variants", "tags")
+        .prefetch_related("images", "variants", "tags", "colors")
     )
 
     if not query:
@@ -201,8 +215,14 @@ def search_products(query):
         tags__name__icontains=query,
     )
 
+    color_phrase_qs = Product.objects.filter(
+        pk=OuterRef("pk"),
+        colors__name__iexact=query,
+    )
+
     qs = qs.annotate(
-        tag_phrase_match=Exists(tag_phrase_qs)
+        tag_phrase_match=Exists(tag_phrase_qs),
+        color_phrase_match=Exists(color_phrase_qs),
     )
 
     qs = qs.annotate(
@@ -253,6 +273,20 @@ def search_products(query):
             default=Value(0),
             output_field=IntegerField(),
         ),
+
+        # "black" -> products whose color is Black
+        score_color_phrase=Case(
+            When(color_phrase_match=True, then=Value(260)),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
+
+        # "ocean blue" -> products with that shade name
+        score_color_name=Case(
+            When(color_name__icontains=query, then=Value(240)),
+            default=Value(0),
+            output_field=IntegerField(),
+        ),
     )
 
     score_parts = [
@@ -264,6 +298,8 @@ def search_products(query):
         F("score_category_exact"),
         F("score_category_contains"),
         F("score_tag_phrase"),
+        F("score_color_phrase"),
+        F("score_color_name"),
     ]
 
     words = list(dict.fromkeys(query.casefold().split()))[:6]
@@ -273,25 +309,35 @@ def search_products(query):
         | Q(sku__icontains=query)
         | Q(category__name__icontains=query)
         | Q(tag_phrase_match=True)
+        | Q(color_phrase_match=True)
+        | Q(color_name__icontains=query)
     )
 
     for index, word in enumerate(words):
         tag_alias = f"tag_token_{index}"
+        color_alias = f"color_token_{index}"
 
         tag_word_qs = Product.objects.filter(
             pk=OuterRef("pk"),
             tags__name__icontains=word,
         )
 
+        color_word_qs = Product.objects.filter(
+            pk=OuterRef("pk"),
+            colors__name__iexact=word,
+        )
+
         qs = qs.annotate(
             **{
-                tag_alias: Exists(tag_word_qs)
+                tag_alias: Exists(tag_word_qs),
+                color_alias: Exists(color_word_qs),
             }
         )
 
         name_score = f"score_name_token_{index}"
         category_score = f"score_category_token_{index}"
         tag_score = f"score_tag_token_{index}"
+        color_score = f"score_color_token_{index}"
 
         qs = qs.annotate(
             **{
@@ -315,6 +361,16 @@ def search_products(query):
                     default=Value(0),
                     output_field=IntegerField(),
                 ),
+
+                # "black hoodie" -> the word "black" matches the color
+                color_score: Case(
+                    When(
+                        Q(**{color_alias: True}) | Q(color_name__icontains=word),
+                        then=Value(60),
+                    ),
+                    default=Value(0),
+                    output_field=IntegerField(),
+                ),
             }
         )
 
@@ -322,12 +378,15 @@ def search_products(query):
             F(name_score),
             F(category_score),
             F(tag_score),
+            F(color_score),
         ])
 
         match_q |= (
             Q(name__icontains=word)
             | Q(category__name__icontains=word)
             | Q(**{tag_alias: True})
+            | Q(**{color_alias: True})
+            | Q(color_name__icontains=word)
         )
 
     score_expression = sum(
@@ -511,6 +570,7 @@ def product_detail(request, id):
 def add_product(request):
     categories = Category.objects.all()
     tags = Tag.objects.all()
+    colors = Color.objects.all()
 
     if request.method == "POST":
         name = request.POST.get("name")
@@ -532,6 +592,11 @@ def add_product(request):
                 category=category,
                 discount_percent=discount,
                 status="draft",
+                color_name=request.POST.get("color_name", "").strip()[:60],
+            )
+
+            product.colors.set(
+                Color.objects.filter(id__in=request.POST.getlist("colors"))
             )
 
             product.tags.set(
@@ -571,6 +636,7 @@ def add_product(request):
         {
             "categories": categories,
             "tags": tags,
+            "colors": colors,
             "sizes": SIZES,
         },
     )
@@ -655,29 +721,28 @@ def draft_products(request):
 @moderator_required
 def edit_product(request, id):
     product = get_object_or_404(
-        Product.objects.prefetch_related("images", "related_products", "tags", "variants"),
+        Product.objects.prefetch_related("images", "related_products", "tags", "colors", "variants"),
         id=id
     )
 
     if request.method == "POST":
         with transaction.atomic():
 
-            # BASIC INFO
             product.name = request.POST.get("name", product.name)
             product.price = request.POST.get("price", product.price)
             product.discount_percent = request.POST.get("discount_percent") or 0
 
             category_id = request.POST.get("category")
             product.category_id = category_id or None
+            product.color_name = request.POST.get("color_name", "").strip()[:60]
             product.save()
 
-            # TAGS
             product.tags.set(request.POST.getlist("tags"))
 
-            # RELATED PRODUCTS
+            product.colors.set(Color.objects.filter(id__in=request.POST.getlist("colors")))
+
             product.related_products.set(request.POST.getlist("related_products"))
 
-            # VARIANTS
             existing_variants = {v.size: v for v in product.variants.all()}
 
             for size in SIZES:
@@ -695,7 +760,6 @@ def edit_product(request, id):
                         stock=stock_value
                     )
 
-            # DELETE IMAGES
             delete_ids = request.POST.get("images_to_delete", "")
             if delete_ids:
                 ids = [int(x) for x in delete_ids.split(",") if x.strip().isdigit()]
@@ -728,6 +792,7 @@ def edit_product(request, id):
         return redirect("draft_products")
 
     selected_tag_ids = list(product.tags.values_list("id", flat=True))
+    selected_color_ids = list(product.colors.values_list("id", flat=True))
     selected_related_ids = list(product.related_products.values_list("id", flat=True))
     selected_related_products = list(product.related_products.values("id", "name"))
 
@@ -736,7 +801,9 @@ def edit_product(request, id):
         "categories": Category.objects.all(),
         "tags": Tag.objects.all(),
         "sizes": SIZES,
+        "colors": Color.objects.all(),
         "selected_tag_ids": selected_tag_ids,
+        "selected_color_ids": selected_color_ids,
         "selected_related_ids": selected_related_ids,
         "selected_related_products": json.dumps(selected_related_products),
         "variant_stocks": {v.size: v.stock for v in product.variants.all()},
@@ -758,6 +825,8 @@ def product_discount_manage(request):
         qs = qs.filter(
             Q(name__icontains=query)
             | Q(tags__name__icontains=query)
+            | Q(colors__name__icontains=query)
+            | Q(color_name__icontains=query)
             | Q(sku__icontains=query)
         ).distinct()
 

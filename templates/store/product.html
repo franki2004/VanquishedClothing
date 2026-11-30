@@ -121,6 +121,20 @@
               <span class="font-mono text-gray-400">{{ product.sku }}</span>
             </div>
           {% endif %}
+          {% if product.color_label %}
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="uppercase tracking-wider text-gray-400 mr-1">Color:</span>
+              {% for c in product.colors.all %}
+                <a href="{% url 'search' %}?q={{ c.name|urlencode }}"
+                   class="border border-gray-300 px-2.5 py-1 text-[11px] uppercase tracking-wider text-gray-700 hover:bg-black hover:text-white hover:border-black transition">
+                  {{ c.name }}
+                </a>
+              {% endfor %}
+              {% if product.color_name %}
+                <span class="text-[11px] uppercase tracking-wider text-gray-500">{{ product.color_name }}</span>
+              {% endif %}
+            </div>
+          {% endif %}
           {% if product.tags.all %}
             <div class="flex flex-wrap items-center gap-2">
               <span class="uppercase tracking-wider text-gray-400 mr-1">Tags:</span>

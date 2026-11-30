@@ -1,0 +1,10 @@
+{# One CSS class per color: .swatch-<slug>. Usage: {% include "store/_color_swatches_css.html" with swatch_colors=colors %} #}
+<style>
+  {% for c in swatch_colors %}
+    {% if c.is_multicolor %}
+      .swatch-{{ c.slug }} { background: conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #3b82f6, #8b5cf6, #ec4899, #ef4444); }
+    {% elif c.hex %}
+      .swatch-{{ c.slug }} { background-color: {{ c.hex }}; }
+    {% endif %}
+  {% endfor %}
+</style>

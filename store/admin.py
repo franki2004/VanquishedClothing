@@ -3,6 +3,7 @@ from django.utils.html import format_html
 from .models import (
     Category,
     Tag,
+    Color,
     Product,
     ProductVariant,
     ProductImage,
@@ -14,6 +15,14 @@ from .models import (
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
     list_display = ("id", "name", "slug")
+    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ("name",)
+
+
+@admin.register(Color)
+class ColorAdmin(admin.ModelAdmin):
+    list_display = ("name", "hex", "is_multicolor", "order")
+    list_editable = ("order",)
     prepopulated_fields = {"slug": ("name",)}
     search_fields = ("name",)
 
@@ -52,6 +61,7 @@ class ProductAdmin(admin.ModelAdmin):
     list_filter = (
         "status",
         "category",
+        "colors",
         "is_limited",
         "created_at",
     )
@@ -69,6 +79,7 @@ class ProductAdmin(admin.ModelAdmin):
 
     prepopulated_fields = {"slug": ("name",)}
 
+    filter_horizontal = ("colors",)
     inlines = [ProductVariantInline, ProductImageInline]
 
     list_display_links = ("id", "name")

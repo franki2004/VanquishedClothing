@@ -7,7 +7,10 @@ from django.test import TestCase
 from django.utils import timezone
 
 from store.forms import DiscountForm
-from store.models import Category, Product, ProductVariant, ProductVariantReservation, Tag
+from django.test import RequestFactory
+
+from store.models import Category, Color, Product, ProductVariant, ProductVariantReservation, Tag
+from store.views import apply_filters, search_products
 
 
 def make_product(name="Tee", price="50.00", **kw):
@@ -192,3 +195,56 @@ class ExpireDiscountsCommandTests(TestCase):
         self.assertEqual(live.discount_percent, 40)
         self.assertEqual(ProductVariantReservation.objects.count(), 1)
         self.assertIn("Cleared 1 discounts, 1 reservations", out.getvalue())
+
+
+class ColorTests(TestCase):
+    """Palette is seeded by migration 0008_tags_to_colors."""
+
+    def setUp(self):
+        self.black = Color.objects.get(slug="black")
+        self.blue = Color.objects.get(slug="blue")
+        self.multi = Color.objects.get(slug="multicolor")
+
+        self.hoodie = make_product("Black Hoodie", status="active")
+        self.hoodie.colors.add(self.black)
+        self.jeans = make_product("Denim Pants", status="active", color_name="Ocean Blue")
+        self.jeans.colors.add(self.blue)
+        self.tee = make_product("Print Tee", status="active")
+        self.tee.colors.add(self.multi, self.black)
+
+    def filtered(self, query):
+        request = RequestFactory().get("/", query)
+        products, _ = apply_filters(request, Product.objects.filter(status="active"))
+        return set(p.name for p in products)
+
+    def test_black_and_white_come_first_multicolor_last(self):
+        names = list(Color.objects.values_list("name", flat=True))
+        self.assertEqual(names[:2], ["Black", "White"])
+        self.assertEqual(names[-1], "Multicolor")
+
+    def test_filter_by_one_color(self):
+        self.assertEqual(self.filtered({"color": "blue"}), {"Denim Pants"})
+
+    def test_filter_by_several_colors_is_or(self):
+        self.assertEqual(self.filtered({"color": ["blue", "multicolor"]}), {"Denim Pants", "Print Tee"})
+
+    def test_product_with_two_colors_is_listed_once(self):
+        products, _ = apply_filters(
+            RequestFactory().get("/", {"color": ["black", "multicolor"]}),
+            Product.objects.filter(status="active"),
+        )
+        self.assertEqual([p.name for p in products].count("Print Tee"), 1)
+
+    def test_search_finds_color_name(self):
+        names = set(p.name for p in search_products("black"))
+        self.assertEqual(names, {"Black Hoodie", "Print Tee"})
+
+    def test_search_finds_shade_name(self):
+        self.assertEqual([p.name for p in search_products("ocean blue")], ["Denim Pants"])
+
+    def test_search_with_color_and_word(self):
+        self.assertEqual([p.name for p in search_products("black tee")][0], "Print Tee")
+
+    def test_color_label_prefers_shade(self):
+        self.assertEqual(self.jeans.color_label, "Ocean Blue")
+        self.assertEqual(self.hoodie.color_label, "Black")

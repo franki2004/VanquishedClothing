@@ -73,6 +73,37 @@
         </div>
         <!-- RIGHT COLUMN -->
         <div class="space-y-8">
+          <!-- COLOR -->
+          {% include "store/_color_swatches_css.html" with swatch_colors=colors %}
+          <section class="space-y-3">
+            <div>
+              <h2 class="text-sm uppercase tracking-wide text-gray-500">Color</h2>
+              <p class="text-xs text-gray-400 mt-1">Pick one or more. Use Multicolor for colorful / printed items.</p>
+            </div>
+            <div class="grid grid-cols-4 sm:grid-cols-7 gap-x-2 gap-y-4">
+              {% for c in colors %}
+                <label class="cursor-pointer flex flex-col items-center gap-1.5 text-center">
+                  <input type="checkbox"
+                         name="colors"
+                         value="{{ c.id }}"
+                         class="peer sr-only"
+                         {% if c.id in selected_color_ids %}checked{% endif %}>
+                  <span class="swatch-{{ c.slug }} block w-8 h-8 rounded-full border border-gray-300 ring-offset-2 transition peer-hover:border-black peer-checked:ring-1 peer-checked:ring-black peer-focus-visible:ring-2 peer-focus-visible:ring-black"></span>
+                  <span class="text-[11px] leading-tight text-gray-600 peer-checked:text-black peer-checked:font-medium">{{ c.name }}</span>
+                </label>
+              {% endfor %}
+            </div>
+            <div>
+              <label for="color_name" class="text-sm">Shade name <span class="text-gray-400">(optional)</span></label>
+              <input id="color_name"
+                     name="color_name"
+                     maxlength="60"
+                     value="{{ product.color_name|default:'' }}"
+                     placeholder="e.g. Ocean Blue, Grey Melange"
+                     class="border w-full px-3 py-2 mt-1" />
+              <p class="text-xs text-gray-400 mt-1">Shown on the product page and searchable. Leave empty to show the color names.</p>
+            </div>
+          </section>
           <!-- TAGS -->
           <section class="space-y-3">
             <h2 class="text-sm uppercase tracking-wide text-gray-500">Tags</h2>

@@ -5,7 +5,8 @@ from django.utils.text import slugify
 from django.utils import timezone
 from django.conf import settings
 from django.db.models import Avg, Count, Case, When, Value, F, Q
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
+from django.core.exceptions import ValidationError
 import uuid
 
 class Category(models.Model):
@@ -26,6 +27,37 @@ class Tag(models.Model):
         self.name = self.name.upper()
         super().save(*args, **kwargs)
 
+class Color(models.Model):
+    name = models.CharField(max_length=30, unique=True)
+    slug = models.SlugField(max_length=30, unique=True)
+    hex = models.CharField(
+        max_length=7,
+        blank=True,
+        validators=[RegexValidator(r"^#[0-9A-Fa-f]{6}$", "Use a hex code like #1A1A1A.")],
+        help_text="Swatch color, e.g. #000000. Leave empty for multicolor.",
+    )
+    is_multicolor = models.BooleanField(
+        default=False,
+        help_text="For colorful / printed products. Shown as a rainbow swatch.",
+    )
+    order = models.PositiveSmallIntegerField(default=50, help_text="Lower comes first in filters.")
+
+    class Meta:
+        ordering = ["order", "name"]
+
+    def __str__(self):
+        return self.name
+
+    def clean(self):
+        if not self.is_multicolor and not self.hex:
+            raise ValidationError({"hex": "A hex code is required unless the color is multicolor."})
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = slugify(self.name)
+        super().save(*args, **kwargs)
+
+
 class Product(models.Model):
     STATUS_CHOICES = [("draft", "Draft"), ("active", "Active"), ("archived", "Archived")]
     name = models.CharField(max_length=200)
@@ -43,6 +75,12 @@ class Product(models.Model):
     published_at = models.DateTimeField(null=True, blank=True)
     category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, related_name="products")
     tags = models.ManyToManyField(Tag, blank=True)
+    colors = models.ManyToManyField(Color, blank=True, related_name="products")
+    color_name = models.CharField(
+        max_length=60,
+        blank=True,
+        help_text='Exact shade shown on the product page, e.g. "Ocean Blue". Optional.',
+    )
     related_products = models.ManyToManyField(
         'self', blank=True
     )
@@ -155,6 +193,13 @@ class Product(models.Model):
         if self.is_discount_active:
             return (self.price * (100 - self.discount_percent) / 100).quantize(Decimal("0.01"))
         return self.price
+
+    @property
+    def color_label(self):
+        """Shade name if set, otherwise the base colors joined, e.g. "Grey / Black"."""
+        if self.color_name:
+            return self.color_name
+        return " / ".join(c.name for c in self.colors.all())
 
     @property
     def is_sold_out(self):
