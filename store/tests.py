@@ -248,3 +248,49 @@ class ColorTests(TestCase):
     def test_color_label_prefers_shade(self):
         self.assertEqual(self.jeans.color_label, "Ocean Blue")
         self.assertEqual(self.hoodie.color_label, "Black")
+
+
+class ProductSlugTests(TestCase):
+    def create(self, name, **kw):
+        return Product.objects.create(name=name, price=Decimal("10.00"), **kw)
+
+    def test_slug_is_generated_from_name(self):
+        self.assertEqual(self.create("Luda - Black Tee").slug, "luda-black-tee")
+
+    def test_same_name_twice_gets_a_number(self):
+        a = self.create("Black Tee")
+        b = self.create("Black Tee")
+        c = self.create("Black Tee")
+        self.assertEqual([a.slug, b.slug, c.slug], ["black-tee", "black-tee-2", "black-tee-3"])
+
+    def test_cyrillic_is_transliterated(self):
+        self.assertEqual(self.create("Карго панталон G").slug, "kargo-pantalon-g")
+
+    def test_numbers_only_and_reserved_names_are_prefixed(self):
+        self.assertEqual(self.create("1997").slug, "product-1997")
+        self.assertEqual(self.create("Search").slug, "product-search")
+
+    def test_renaming_keeps_the_slug(self):
+        p = self.create("Black Tee")
+        p.name = "Black Tee V2"
+        p.save()
+        p.refresh_from_db()
+        self.assertEqual(p.slug, "black-tee")
+
+    def test_product_page_uses_slug_and_old_id_link_redirects(self):
+        p = self.create("Black Tee", status="active")
+        self.assertEqual(p.get_absolute_url(), "/product/black-tee/")
+        response = self.client.get(f"/product/{p.id}/")
+        self.assertEqual(response.status_code, 301)
+        self.assertEqual(response["Location"], "/product/black-tee/")
+
+    def test_draft_product_is_hidden_from_customers(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django.http import Http404
+        from store.views import product_detail
+
+        p = self.create("Secret Tee", status="draft")
+        request = RequestFactory().get(p.get_absolute_url())
+        request.user = AnonymousUser()
+        with self.assertRaises(Http404):
+            product_detail(request, slug=p.slug)

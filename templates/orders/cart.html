@@ -37,7 +37,7 @@
               {% with item=line.item product=line.item.variant.product available=line.item.variant.available_quantity %}
                 <li class="flex gap-4 sm:gap-6 py-6">
                   <!-- IMAGE -->
-                  <a href="{% url 'product' product.id %}" class="shrink-0">
+                  <a href="{{ product.get_absolute_url }}" class="shrink-0">
                     {% with image=product.images.first %}
                       {% if image %}
                         <img src="{{ image.image.url }}"
@@ -52,7 +52,7 @@
                   <div class="flex-1 min-w-0 flex flex-col justify-between gap-4">
                     <div class="flex justify-between gap-4">
                       <div class="min-w-0 space-y-1">
-                        <a href="{% url 'product' product.id %}"
+                        <a href="{{ product.get_absolute_url }}"
                            class="font-medium hover:underline underline-offset-2 block truncate">{{ product.name }}</a>
                         <p class="text-xs uppercase tracking-wide text-gray-500">Size: {{ item.variant.size }}</p>
                         <div class="flex items-center gap-2 text-sm pt-1">

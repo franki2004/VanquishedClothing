@@ -432,10 +432,7 @@ def search_suggestions(request):
             "name": product.name,
             "price": str(product.final_price),
             "image": image_url,
-            "url": reverse(
-            "product",
-                kwargs={"id": product.pk},
-            ),
+            "url": product.get_absolute_url(),
         })
 
     return JsonResponse(results, safe=False)
@@ -479,14 +476,19 @@ def search(request):
         }
     )
 
+def product_by_id(request, id):
+    product = get_object_or_404(Product, id=id)
+    return redirect(product.get_absolute_url(), permanent=True)
+
+
 @ratelimit(key="user_or_ip", rate="30/m", method="POST", block=True)  # add to cart
-def product_detail(request, id):
+def product_detail(request, slug):
     if is_moderator(request.user):
-        product = get_object_or_404(Product, id=id)
+        product = get_object_or_404(Product, slug=slug)
     else:
         product = get_object_or_404(
             Product,
-            id=id,
+            slug=slug,
             status="active",
         )
 
@@ -587,7 +589,6 @@ def add_product(request):
         with transaction.atomic():
             product = Product.objects.create(
                 name=name,
-                slug=name.replace(" ", "-").lower(),
                 price=price,
                 category=category,
                 discount_percent=discount,

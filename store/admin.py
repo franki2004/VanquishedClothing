@@ -77,8 +77,6 @@ class ProductAdmin(admin.ModelAdmin):
         "final_price_display",
     )
 
-    prepopulated_fields = {"slug": ("name",)}
-
     filter_horizontal = ("colors",)
     inlines = [ProductVariantInline, ProductImageInline]
 

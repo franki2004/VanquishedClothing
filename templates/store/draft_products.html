@@ -68,7 +68,7 @@
                   </a>
                 </td>
                 <td class="p-4">
-                  <a href="{% url 'product' product.id %}"
+                  <a href="{{ product.get_absolute_url }}"
                      target="_blank"
                      rel="noopener noreferrer"
                      class="font-medium text-gray-500 underline underline-offset-4 decoration-gray-300 hover:text-black hover:decoration-black transition cursor-pointer">

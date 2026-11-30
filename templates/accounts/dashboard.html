@@ -236,7 +236,7 @@
                     {% endif %}
                   </div>
                   <div class="flex-1 min-w-0">
-                    <a href="{% url 'product' item.variant.product.id %}"
+                    <a href="{{ item.variant.product.get_absolute_url }}"
                        class="font-medium text-gray-900 hover:underline underline-offset-4 cursor-pointer">{{ item.variant.product.name }}</a>
                     <p class="text-sm text-gray-500">Size {{ item.variant.size }} · Qty {{ item.quantity }}</p>
                     {% if item.quantity > 1 %}
@@ -251,7 +251,7 @@
                       {% endif %}
                     {% endif %}
                     {% if order.status == "completed" %}
-                      <a href="{% url 'product' item.variant.product.id %}#reviews"
+                      <a href="{{ item.variant.product.get_absolute_url }}#reviews"
                          class="inline-block mt-2 text-xs text-gray-500 underline underline-offset-2 hover:text-black cursor-pointer">
                         Write a review
                       </a>

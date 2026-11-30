@@ -1,5 +1,5 @@
 {% with imgs=product.images.all sold_out=product.is_sold_out on_sale=product.is_discount_active %}
-    <a href="{% url 'product' product.id %}" class="group block">
+    <a href="{{ product.get_absolute_url }}" class="group block">
         <div class="relative aspect-[3/4] bg-gray-100 overflow-hidden">
             {% if imgs.0 %}
                 <img src="{{ imgs.0.image.url }}"

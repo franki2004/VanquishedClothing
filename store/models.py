@@ -8,6 +8,8 @@ from django.db.models import Avg, Count, Case, When, Value, F, Q
 from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.core.exceptions import ValidationError
 import uuid
+from django.urls import reverse
+from .slugs import unique_slug
 
 class Category(models.Model):
     name = models.CharField(max_length=100)
@@ -61,7 +63,11 @@ class Color(models.Model):
 class Product(models.Model):
     STATUS_CHOICES = [("draft", "Draft"), ("active", "Active"), ("archived", "Archived")]
     name = models.CharField(max_length=200)
-    slug = models.SlugField(unique=True)
+    slug = models.SlugField(
+        unique=True,
+        blank=True,
+        help_text="Used in the product URL. Leave empty to generate it from the name.",
+    )
     sku = models.CharField(max_length=50, unique=True, editable=False)
     price = models.DecimalField(max_digits=8, decimal_places=2)
     discount_percent = models.PositiveSmallIntegerField(
@@ -158,8 +164,13 @@ class Product(models.Model):
             variant__product=self,
         ).exists()
 
+    def get_absolute_url(self):
+        return reverse("product", args=[self.slug])
+
     def save(self, *args, **kwargs):
-        super().save(*args, **kwargs) 
+        if not self.slug:
+            self.slug = unique_slug(Product, self.name, exclude_pk=self.pk)
+        super().save(*args, **kwargs)
         if not self.sku:
             self.sku = f"P{self.pk:06d}"
             super().save(update_fields=["sku"])

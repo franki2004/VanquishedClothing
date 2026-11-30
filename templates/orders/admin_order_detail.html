@@ -103,7 +103,7 @@
                     </div>
                     <!-- Product details -->
                     <div class="flex-1 min-w-0">
-                      <a href="{% url 'product' product.id %}"
+                      <a href="{{ product.get_absolute_url }}"
                          class="font-semibold text-sm text-gray-900 hover:text-gray-500 transition cursor-pointer">
                         {{ product.name }}
                       </a>

@@ -282,7 +282,7 @@ def account_dashboard(request):
 @ratelimit(key="user", rate="10/h", block=True)
 def add_review(request, product_id):
     product = get_object_or_404(Product, id=product_id)
-    redirect_url = f"{reverse('product', args=[product.id])}#reviews"
+    redirect_url = f"{product.get_absolute_url()}#reviews"
 
     if not product.user_has_purchased(request.user):
         messages.error(request, "Only customers who have purchased this product can leave a review.")
@@ -319,7 +319,7 @@ def edit_review(request, review_id):
         form.save()
         messages.success(request, "Your review has been updated.")
 
-    return redirect(f"{reverse('product', args=[review.product_id])}#reviews")
+    return redirect(f"{review.product.get_absolute_url()}#reviews")
 
 
 @login_required
@@ -330,10 +330,10 @@ def delete_review(request, review_id):
     if not can_delete_review(request.user, review):
         return HttpResponseForbidden("You can't delete this review.")
 
-    product_id = review.product_id
+    product = review.product
     review.delete()
     messages.success(request, "Review deleted.")
-    return redirect(f"{reverse('product', args=[product_id])}#reviews")
+    return redirect(f"{product.get_absolute_url()}#reviews")
 
 @admin_required
 def activity_log(request):
