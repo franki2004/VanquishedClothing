@@ -71,13 +71,18 @@ async function loadProducts() {
         const row = document.createElement("label");
         row.className = "flex items-center gap-3 border p-3 text-sm cursor-pointer";
 
+        // Static markup only; product data is set below as text/properties (XSS-safe)
         row.innerHTML = `
-            <input type="checkbox" value="${id}" ${checked ? "checked" : ""}>
-            <img src="${product.image || ''}" class="w-20 h-32 object-contain">
-            <span class="flex-1">${product.name}</span>
+            <input type="checkbox">
+            <img alt="" class="w-20 h-32 object-contain">
+            <span class="flex-1"></span>
         `;
 
         const cb = row.querySelector("input");
+        cb.value = id;
+        cb.checked = checked;
+        if (product.image) row.querySelector("img").src = product.image;
+        row.querySelector("span").textContent = product.name;
 
         cb.addEventListener("change", () => {
 
@@ -128,10 +133,12 @@ function renderSelected() {
         div.className = "border px-3 py-2 flex justify-between text-sm";
 
         div.innerHTML = `
-            <span>${name}</span>
+            <span></span>
             <button type="button" aria-label="Remove" class="cursor-pointer hover:opacity-50"><img src="${window.ICONS.x}" alt="" class="w-3.5 h-3.5"></button>
-            <input type="hidden" name="related_products" value="${id}">
+            <input type="hidden" name="related_products">
         `;
+        div.querySelector("span").textContent = name;
+        div.querySelector("input").value = id;
 
         div.querySelector("button").addEventListener("click", () => {
             selected.delete(id);

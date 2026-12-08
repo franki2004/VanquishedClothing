@@ -17,6 +17,7 @@ from .shipments import create_shipment, retry_missing_shipments, sync_statuses
 
 User = get_user_model()
 DEMO = {"ECONT_USE_DEMO": "true"}
+ECONT_OFF = {"ECONT_USE_DEMO": "", "ECONT_USERNAME": "", "ECONT_PASSWORD": ""}
 
 
 def reply(payload, status=200):
@@ -121,6 +122,7 @@ class ShipmentTests(TestCase):
     def accept(self, order):
         return self.client.post(reverse("admin_order_detail", args=[order.id]), {"action": "accept"}, follow=True)
 
+    @mock.patch.dict("os.environ", ECONT_OFF)
     @mock.patch("shipping.econt.requests.post")
     def test_off_by_default(self, post):
         order = self.pending_order()

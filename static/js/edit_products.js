@@ -60,13 +60,18 @@ async function load() {
         const el = document.createElement("label");
         el.className = "flex items-center gap-3 border p-3 text-sm";
 
+        // Static markup only; product data is set below as text/properties (XSS-safe)
         el.innerHTML = `
-            <input type="checkbox" value="${id}" ${selectedRelated.has(id) ? "checked" : ""}>
-            <img src="${p.image || ''}" class="w-20 h-28 object-contain border">
-            <span class="flex-1">${p.name}</span>
+            <input type="checkbox">
+            <img alt="" class="w-20 h-28 object-contain border">
+            <span class="flex-1"></span>
         `;
 
         const cb = el.querySelector("input");
+        cb.value = id;
+        cb.checked = selectedRelated.has(id);
+        if (p.image) el.querySelector("img").src = p.image;
+        el.querySelector("span").textContent = p.name;
 
         cb.onchange = () => {
             if (cb.checked) selectedRelated.set(id, p.name);
@@ -95,10 +100,12 @@ function renderRelated() {
         el.className = "border px-3 py-2 flex justify-between text-sm";
 
         el.innerHTML = `
-            <span>${name}</span>
+            <span></span>
             <button type="button" aria-label="Remove" class="cursor-pointer hover:opacity-50"><img src="${window.ICONS.x}" alt="" class="w-3.5 h-3.5"></button>
-            <input type="hidden" name="related_products" value="${id}">
+            <input type="hidden" name="related_products">
         `;
+        el.querySelector("span").textContent = name;
+        el.querySelector("input").value = id;
 
         el.querySelector("button").onclick = () => {
             selectedRelated.delete(id);

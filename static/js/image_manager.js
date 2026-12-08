@@ -42,7 +42,7 @@
           card.dataset.key = item.key;
   
           card.innerHTML = `
-            <img src="${item.src}" alt="" draggable="false"
+            <img alt="" draggable="false"
                  class="absolute inset-0 w-full h-full object-contain pointer-events-none">
             <span class="badge absolute top-2 left-2 bg-black text-white text-xs px-2 py-1"></span>
             <button type="button" aria-label="Remove image"
@@ -50,7 +50,8 @@
               <img src="${window.ICONS.x}" alt="" class="w-3.5 h-3.5 pointer-events-none group-hover:invert">
             </button>
           `;
-  
+          card.querySelector("img").src = item.src;
+
           preview.appendChild(card);
         });
   
